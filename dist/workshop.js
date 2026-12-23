@@ -1,4 +1,4 @@
-// 龙族远程正文 workshop.js 1.0.3
+// 龙族远程正文 workshop.js 1.0.4
 // 龙族创意工坊（迎着阳光盛大逃亡）卡内入口 1.0.0：由 创意工坊/site/entry/build.mjs 自动生成，连接 https://longzu.730107129.xyz
 (() => {
 'use strict';
@@ -3782,13 +3782,13 @@ button:disabled{cursor:not-allowed}
   --rule:rgba(23,24,28,.82);--rule2:rgba(23,24,28,.18);--rule3:rgba(23,24,28,.08);--ok:#2B7A57;--bad:#B83B31;--badbg:#F6E3DF;--warn:#A66212;--warnbg:#F6EBD4;
   --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong",serif;--sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;--ease:cubic-bezier(.22,1,.36,1);
-  position:fixed;inset:0;height:100dvh;background:var(--paper);color:var(--ink);font:14.5px/1.7 var(--sans);-webkit-font-smoothing:antialiased;
+  position:absolute;inset:0;width:100%;height:100%;background:var(--paper);color:var(--ink);font:14.5px/1.7 var(--sans);-webkit-font-smoothing:antialiased;
   opacity:0;transition:opacity .28s var(--ease);overflow:hidden}
 .ov.on{opacity:1}
 .ov:not(.on){pointer-events:none}
 iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:var(--paper);opacity:0;transition:opacity .4s var(--ease)}
 .ov.live iframe{opacity:1}
-.x{position:absolute;top:14px;right:16px;z-index:6;width:38px;height:38px;display:grid;place-items:center;background:var(--paper2);
+.x{position:absolute;top:max(14px,calc(env(safe-area-inset-top,0px) + 8px));right:max(16px,calc(env(safe-area-inset-right,0px) + 12px));z-index:6;width:38px;height:38px;display:grid;place-items:center;background:var(--paper2);
   color:var(--ink2);font:400 22px/1 var(--serif);box-shadow:0 8px 24px rgba(0,0,0,.08);transition:color .2s,background-color .2s,transform .3s var(--ease)}
 .x:hover{color:var(--paper2);background:var(--ink);transform:rotate(90deg)}
 .ov.live .x{display:none}
@@ -3835,8 +3835,8 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;b
 .rec p{font:13px/1.6 var(--sans);color:var(--ink3)}
 .empty{padding:22px 2px;color:var(--ink3);font:14px var(--sans)}
 
-.layer{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:12px;background:rgba(15,17,22,.56);backdrop-filter:blur(6px)}
-.dlg{position:relative;width:min(760px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;background:var(--paper2);box-shadow:0 28px 72px rgba(0,0,0,.28)}
+.layer{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:max(12px,calc(env(safe-area-inset-top,0px) + 8px)) 12px max(12px,calc(env(safe-area-inset-bottom,0px) + 8px));background:rgba(15,17,22,.56);backdrop-filter:blur(6px)}
+.dlg{position:relative;margin:auto;width:min(760px,100%);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px);display:flex;flex-direction:column;background:var(--paper2);box-shadow:0 28px 72px rgba(0,0,0,.28)}
 .dlg header{padding:22px 24px 16px;background:var(--paper)}
 .dlg h3{font:800 22px/1.35 var(--serif);margin-top:8px;word-break:break-word}
 .dlg h3 small{font:400 12.5px var(--mono);color:var(--ink3);margin-left:8px;white-space:nowrap}
@@ -4003,16 +4003,57 @@ function createOverlay(win, { siteOrigin, onClose }) {
   host.setAttribute('data-lz-workshop', '');
   const topLayer = typeof host.showPopover === 'function';
   host.style.cssText =
-    'position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;z-index:2147483647';
+    'position:fixed;inset:auto;left:0px;top:0px;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;z-index:2147483647';
   if (topLayer) host.popover = 'manual';
   const setDisplay = value => host.style.setProperty('display', value, 'important');
   setDisplay('none');
+  let offL = 0;
+  let offT = 0;
+  const syncHostBox = (force = false) => {
+    if ((!shown && !force) || !host.isConnected) return;
+    const vv = win.visualViewport;
+    const vw = Math.round((vv && vv.width) || win.innerWidth || 0);
+    const vh = Math.round((vv && vv.height) || win.innerHeight || 0);
+    const wantL = Math.round((vv && vv.offsetLeft) || 0);
+    const wantT = Math.round((vv && vv.offsetTop) || 0);
+    if (vw > 0) host.style.width = vw + 'px';
+    if (vh > 0) host.style.height = vh + 'px';
+    if (typeof host.getBoundingClientRect === 'function') {
+      const r = host.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) {
+        if (Number.isFinite(r.left) && Math.abs(wantL - r.left) > 0.5) {
+          offL += Math.round(wantL - r.left);
+          host.style.left = offL + 'px';
+        }
+        if (Number.isFinite(r.top) && Math.abs(wantT - r.top) > 0.5) {
+          offT += Math.round(wantT - r.top);
+          host.style.top = offT + 'px';
+        }
+      }
+    }
+  };
+  win.addEventListener('resize', syncHostBox);
+  win.addEventListener('scroll', syncHostBox, true);
+  if (win.visualViewport) {
+    win.visualViewport.addEventListener('resize', syncHostBox);
+    win.visualViewport.addEventListener('scroll', syncHostBox);
+  }
   const reveal = () => {
     setDisplay('block');
-    if (topLayer && !host.matches(':popover-open')) host.showPopover();
+    if (topLayer) {
+      try {
+        if (host.matches(':popover-open')) host.hidePopover();
+        host.showPopover();
+      } catch (_) {}
+    }
+    syncHostBox(true);
   };
   const conceal = () => {
-    if (topLayer && host.matches(':popover-open')) host.hidePopover();
+    if (topLayer) {
+      try {
+        if (host.matches(':popover-open')) host.hidePopover();
+      } catch (_) {}
+    }
     setDisplay('none');
   };
   const root = host.attachShadow({ mode: 'closed' });
@@ -4080,8 +4121,8 @@ function createOverlay(win, { siteOrigin, onClose }) {
         frame.src = url;
         ov.insertBefore(frame, ov.firstChild);
       }
-      reveal();
       shown = true;
+      reveal();
       requestAnimationFrame(() => ov.classList.add('on'));
     },
     close,

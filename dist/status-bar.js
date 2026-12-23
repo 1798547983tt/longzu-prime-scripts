@@ -1,4 +1,4 @@
-// 龙族远程正文 status-bar.js 1.0.3
+// 龙族远程正文 status-bar.js 1.0.4
 // 龙族状态栏 1.0.0 · 由 变量系统/源码/构建状态栏.cjs 自动生成，外观单源取自 样稿/状态栏样稿.html。
 /* 龙族Prime · 双轨主题沙盒与零频闪样式编译器（状态栏主题 bar-theme / 正文画卷主题 prose-theme）
  * 同时供 龙族ZOD / 龙族状态栏 / 龙族楼层 / 创意工坊服务端与前端 共用（纯函数 + 可选浏览器注册表挂载）。
@@ -620,7 +620,7 @@
   };
 });
 
-const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.3","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.3"};
+const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.4","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.4"};
 /* 龙族Prime 世界书：远程分片安装与无损增量合并引擎（ADR-0010）
  * 轻量卡不内嵌庞大 character_book（仅保留 extensions.world = "龙族Prime"），由开局页或状态栏热更新面板从 jsDelivr 拉取分片，
  * 按 SillyTavern 原生三步写入：convertCharacterBook → saveWorldInfo(名, 数据, true) → updateWorldInfoList。
@@ -992,6 +992,7 @@ const HOT_CHAR_VER_VAR = '龙族热更版本';
 const HOT_IGNORED_LS_PREFIX = 'lz-hot-ignored:';
 const HOT_IGNORED_CHAR_VAR = '龙族忽略脚本';
 const HOT_MUTE_VER_LS_PREFIX = 'lz-hot-mute:';
+const DISCORD_UPDATE_URL = 'https://discord.com/channels/1380075940285124724/1504790277100146738';
 
 const CORE_REQUIRED_SCRIPTS = new Set(['龙族楼层', '龙族ZOD', '龙族剧情窗口', '龙族开局', '龙族状态栏']);
 const MVU_SCRIPT_NAME = 'mvu';
@@ -2407,7 +2408,8 @@ function createHotUpdater(deps) {
           shared.lastNotice = `画卷缓存失败：${(e && e.message) || e}`;
         }
         if (kit.draw) kit.draw();
-      })
+      }),
+      btn('Discord更新页', () => openDiscordUpdatePage())
     );
 
     const children = [
@@ -2493,25 +2495,107 @@ function createHotUpdater(deps) {
     return h('div', { class: 'lz-hot-wrap' }, section('整卡热更新 · 脚本完整性与世界书同步', `CASSELL OTA · v${curVer}`, 'crimson', ...children));
   }
 
-  /** 开局页（0 楼封面 cover / 归档秘档卡 done）热更新入口与内联面板 */
+  function openDiscordUpdatePage() {
+    if (!D || !D.body) {
+      try { W.open(DISCORD_UPDATE_URL, '_blank', 'noopener,noreferrer'); } catch (_) {}
+      return;
+    }
+    try {
+      const a = D.createElement('a');
+      a.href = DISCORD_UPDATE_URL;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      D.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (_) {
+      try { W.open(DISCORD_UPDATE_URL, '_blank', 'noopener,noreferrer'); } catch (__) {}
+    }
+  }
+
+  /** 开局页（0 楼封面 cover / 归档秘档卡 done）热更新入口与内联面板（Top Layer + 视口自校准，免疫酒馆主题 transform 飞顶裁切） */
   function openOpeningHotModal() {
     if (!D || !D.body) return;
     const old = D.getElementById('lzo-hot-modal');
-    if (old) old.remove();
+    if (old) {
+      if (typeof old.__lzClose === 'function') old.__lzClose();
+      else old.remove();
+    }
 
     const curTheme =
       (D.querySelector('.lzo-cv, .lzo-done, .lzo-root')?.getAttribute('data-theme')) || 'dark';
     const overlay = D.createElement('div');
     overlay.id = 'lzo-hot-modal';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', '整卡热更新中心');
     overlay.setAttribute('data-theme', curTheme);
+    if (typeof overlay.showPopover === 'function') {
+      try { overlay.setAttribute('popover', 'manual'); } catch (_) {}
+    }
     overlay.style.cssText =
-      'position:fixed;inset:0;z-index:2147483640;background:rgba(8,10,15,.72);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      'position:fixed !important;inset:auto !important;left:0px;top:0px;width:100vw;height:100dvh;max-width:none !important;max-height:none !important;margin:0 !important;border:0 !important;z-index:2147483645 !important;background:rgba(8,10,15,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex !important;flex-direction:column;overflow-y:auto !important;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-sizing:border-box;padding:max(12px,calc(env(safe-area-inset-top,0px) + 10px)) 12px max(12px,calc(env(safe-area-inset-bottom,0px) + 10px));';
 
     const card = D.createElement('div');
     card.style.cssText =
       curTheme === 'light'
-        ? 'width:min(560px,96vw);max-height:86vh;overflow:auto;background:#F5F4F2;color:#17181C;border:1px solid rgba(23,24,28,.16);padding:22px 24px;box-shadow:0 24px 64px rgba(0,0,0,.28);font-family:inherit;'
-        : 'width:min(560px,96vw);max-height:86vh;overflow:auto;background:#12151C;color:#ECEAE4;border:1px solid rgba(255,255,255,.14);padding:22px 24px;box-shadow:0 28px 72px rgba(0,0,0,.62);font-family:inherit;';
+        ? 'margin:auto;width:min(540px,100%);max-height:calc(100dvh - 28px);display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:#F5F4F2;color:#17181C;border:1px solid rgba(23,24,28,.18);border-top:3px solid #FF5D47;padding:18px 18px 16px;box-shadow:0 24px 64px rgba(0,0,0,.32);font-family:inherit;'
+        : 'margin:auto;width:min(540px,100%);max-height:calc(100dvh - 28px);display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:#12151C;color:#ECEAE4;border:1px solid rgba(255,255,255,.16);border-top:3px solid #FF5D47;padding:18px 18px 16px;box-shadow:0 28px 72px rgba(0,0,0,.66);font-family:inherit;';
+
+    let offLeft = 0;
+    let offTop = 0;
+    const syncModalViewport = () => {
+      if (!overlay.isConnected) return;
+      const vv = W.visualViewport;
+      const vw = Math.max(240, Math.round((vv && vv.width) || Number(W.innerWidth) || 360));
+      const vh = Math.max(240, Math.round((vv && vv.height) || Number(W.innerHeight) || 640));
+      const wantL = Math.round((vv && vv.offsetLeft) || 0);
+      const wantT = Math.round((vv && vv.offsetTop) || 0);
+      overlay.style.width = vw + 'px';
+      overlay.style.height = vh + 'px';
+      card.style.maxHeight = Math.max(240, vh - 28) + 'px';
+      if (typeof overlay.getBoundingClientRect === 'function') {
+        const rect = overlay.getBoundingClientRect();
+        if (rect && rect.width > 0 && rect.height > 0) {
+          if (Number.isFinite(rect.left) && Math.abs(wantL - rect.left) > 0.5) {
+            offLeft += Math.round(wantL - rect.left);
+            overlay.style.left = offLeft + 'px';
+          }
+          if (Number.isFinite(rect.top) && Math.abs(wantT - rect.top) > 0.5) {
+            offTop += Math.round(wantT - rect.top);
+            overlay.style.top = offTop + 'px';
+          }
+        } else {
+          overlay.style.left = Math.max(0, wantL) + 'px';
+          overlay.style.top = Math.max(0, wantT) + 'px';
+        }
+      }
+    };
+
+    let closed = false;
+    function closeModal() {
+      if (closed) return;
+      closed = true;
+      W.removeEventListener('lz-hot-update-changed', renderModalBody);
+      W.removeEventListener('resize', syncModalViewport);
+      W.removeEventListener('scroll', syncModalViewport, true);
+      W.removeEventListener('keydown', onKeyDown);
+      if (W.visualViewport) {
+        W.visualViewport.removeEventListener('resize', syncModalViewport);
+        W.visualViewport.removeEventListener('scroll', syncModalViewport);
+      }
+      try {
+        if (typeof overlay.hidePopover === 'function' && overlay.matches(':popover-open')) {
+          overlay.hidePopover();
+        }
+      } catch (_) {}
+      overlay.remove();
+    }
+    overlay.__lzClose = closeModal;
+    const onKeyDown = (ev) => {
+      if (ev && ev.key === 'Escape') closeModal();
+    };
 
     function renderModalBody() {
       const shared = W[HOT_CACHE_KEY];
@@ -2520,69 +2604,59 @@ function createHotUpdater(deps) {
       const curVer = (res && res.当前版本) || readLocalCardVersion();
       card.replaceChildren();
 
+      const topPane = D.createElement('div');
+      topPane.style.cssText = 'flex:none;display:flex;flex-direction:column;';
+
       const head = D.createElement('div');
-      head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;';
+      head.style.cssText = 'display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;';
       const titleWrap = D.createElement('div');
+      titleWrap.style.cssText = 'min-width:0;flex:1;';
       const eyebrow = D.createElement('div');
-      eyebrow.style.cssText = 'font-size:10.5px;letter-spacing:.16em;opacity:.62;text-transform:uppercase;';
+      eyebrow.style.cssText = 'font-size:10.5px;letter-spacing:.14em;opacity:.65;text-transform:uppercase;';
       eyebrow.textContent = `NORMA OTASYNC · 龙族Prime v${curVer}`;
       const h3 = D.createElement('div');
-      h3.style.cssText = 'font-size:17px;font-weight:700;margin-top:3px;';
+      h3.style.cssText = 'font-size:16px;font-weight:700;margin-top:3px;line-height:1.3;';
       h3.textContent = '整卡热更新 · 脚本与主世界书中心';
       titleWrap.append(eyebrow, h3);
 
       const closeBtn = D.createElement('button');
       closeBtn.type = 'button';
-      closeBtn.textContent = '关闭';
+      closeBtn.textContent = '× 关闭';
       closeBtn.style.cssText =
-        'padding:5px 12px;font-size:12px;cursor:pointer;background:transparent;color:inherit;border:1px solid currentColor;opacity:.75;';
-      closeBtn.onclick = () => {
-        W.removeEventListener('lz-hot-update-changed', renderModalBody);
-        overlay.remove();
-      };
+        'flex:none;min-height:32px;padding:0 12px;font-size:12.5px;font-weight:600;cursor:pointer;background:transparent;color:inherit;border:1px solid currentColor;opacity:.85;';
+      closeBtn.onclick = () => closeModal();
       head.append(titleWrap, closeBtn);
-      card.appendChild(head);
+      topPane.appendChild(head);
 
       const statusBox = D.createElement('div');
       statusBox.style.cssText =
-        'padding:12px 14px;margin-bottom:12px;background:rgba(255,93,71,.08);border-left:3px solid #FF5D47;font-size:13px;line-height:1.6;';
+        'padding:10px 12px;margin-bottom:10px;max-height:104px;overflow-y:auto;background:rgba(255,93,71,.09);border-left:3px solid #FF5D47;font-size:12.5px;line-height:1.58;';
       statusBox.textContent = (res && res.说明) || `当前本地版本 v${curVer}，正在向远端镜像核对最新清单…`;
-      card.appendChild(statusBox);
+      topPane.appendChild(statusBox);
 
       if (shared.progressText) {
         const prog = D.createElement('div');
-        prog.style.cssText = 'padding:9px 12px;margin-bottom:10px;background:rgba(212,175,55,.14);font-size:12.5px;';
+        prog.style.cssText = 'padding:8px 11px;margin-bottom:9px;background:rgba(212,175,55,.15);font-size:12px;line-height:1.5;';
         prog.textContent = shared.progressText;
-        card.appendChild(prog);
+        topPane.appendChild(prog);
       }
       if (shared.lastNotice) {
         const note = D.createElement('div');
-        note.style.cssText = 'padding:9px 12px;margin-bottom:10px;background:rgba(46,160,110,.16);font-size:12.5px;line-height:1.55;';
+        note.style.cssText = 'padding:8px 11px;margin-bottom:9px;max-height:84px;overflow-y:auto;background:rgba(46,160,110,.16);font-size:12px;line-height:1.5;';
         note.textContent = shared.lastNotice;
-        card.appendChild(note);
-      }
-
-      if (res && Array.isArray(res.待更项) && res.待更项.length) {
-        const ul = D.createElement('div');
-        ul.style.cssText = 'margin-bottom:12px;font-size:12.5px;line-height:1.65;opacity:.92;';
-        for (const item of res.待更项) {
-          const rowEl = D.createElement('div');
-          rowEl.textContent = '• ' + item;
-          ul.appendChild(rowEl);
-        }
-        card.appendChild(ul);
+        topPane.appendChild(note);
       }
 
       const btnRow = D.createElement('div');
-      btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
-      const mkBtn = (label, primary, fn) => {
+      btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:7px;margin-top:2px;';
+      const mkBtn = (label, primary, fn, allowWhenBusy) => {
         const b = D.createElement('button');
         b.type = 'button';
-        b.disabled = busy;
+        b.disabled = busy && !allowWhenBusy;
         b.textContent = label;
         b.style.cssText = primary
-          ? 'padding:8px 16px;font-size:12.5px;font-weight:600;cursor:pointer;background:#FF5D47;color:#FFF;border:none;'
-          : 'padding:8px 14px;font-size:12.5px;cursor:pointer;background:transparent;color:inherit;border:1px solid rgba(150,150,150,.4);';
+          ? 'min-height:34px;padding:6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;background:#FF5D47;color:#FFF;border:none;'
+          : 'min-height:34px;padding:6px 12px;font-size:12px;cursor:pointer;background:transparent;color:inherit;border:1px solid rgba(150,150,150,.45);';
         b.onclick = fn;
         return b;
       };
@@ -2607,7 +2681,8 @@ function createHotUpdater(deps) {
             shared.lastNotice = `画卷缓存失败：${(e && e.message) || e}`;
             emitChanged();
           }
-        })
+        }),
+        mkBtn('Discord更新页', false, () => openDiscordUpdatePage(), true)
       );
       if (res && Array.isArray(res.ignoredOptionalScripts) && res.ignoredOptionalScripts.length) {
         btnRow.append(
@@ -2621,35 +2696,70 @@ function createHotUpdater(deps) {
           })
         );
       }
-      card.appendChild(btnRow);
+      topPane.appendChild(btnRow);
+      card.appendChild(topPane);
 
-      if (res && Array.isArray(res.日志) && res.日志.length) {
-        const logWrap = D.createElement('div');
-        logWrap.style.cssText = 'margin-top:16px;padding-top:12px;border-top:1px solid rgba(150,150,150,.22);font-size:12px;line-height:1.6;opacity:.82;';
-        const lt = D.createElement('div');
-        lt.style.cssText = 'font-weight:600;margin-bottom:6px;';
-        lt.textContent = '最近版本更新记录';
-        logWrap.appendChild(lt);
-        for (const n of res.日志.slice(0, 5)) {
-          const p = D.createElement('div');
-          p.style.marginBottom = '4px';
-          p.textContent = '· ' + n;
-          logWrap.appendChild(p);
+      const hasPending = !!(res && Array.isArray(res.待更项) && res.待更项.length);
+      const hasLogs = !!(res && Array.isArray(res.日志) && res.日志.length);
+      if (hasPending || hasLogs) {
+        const scrollPane = D.createElement('div');
+        scrollPane.style.cssText =
+          'flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin-top:12px;padding-top:10px;border-top:1px solid rgba(150,150,150,.22);';
+
+        if (hasPending) {
+          const ul = D.createElement('div');
+          ul.style.cssText = 'margin-bottom:10px;font-size:12px;line-height:1.62;opacity:.94;';
+          const pt = D.createElement('div');
+          pt.style.cssText = 'font-weight:700;margin-bottom:4px;color:#FF6B54;';
+          pt.textContent = `待同步清单（${res.待更项.length} 项）`;
+          ul.appendChild(pt);
+          for (const item of res.待更项) {
+            const rowEl = D.createElement('div');
+            rowEl.textContent = '• ' + item;
+            ul.appendChild(rowEl);
+          }
+          scrollPane.appendChild(ul);
         }
-        card.appendChild(logWrap);
+
+        if (hasLogs) {
+          const logWrap = D.createElement('div');
+          logWrap.style.cssText = (hasPending ? 'padding-top:8px;border-top:1px dashed rgba(150,150,150,.22);' : '') + 'font-size:12px;line-height:1.6;opacity:.84;';
+          const lt = D.createElement('div');
+          lt.style.cssText = 'font-weight:600;margin-bottom:5px;';
+          lt.textContent = '最近版本更新记录';
+          logWrap.appendChild(lt);
+          for (const n of res.日志.slice(0, 5)) {
+            const p = D.createElement('div');
+            p.style.marginBottom = '5px';
+            p.textContent = '· ' + n;
+            logWrap.appendChild(p);
+          }
+          scrollPane.appendChild(logWrap);
+        }
+        card.appendChild(scrollPane);
       }
     }
 
     overlay.onclick = (ev) => {
-      if (ev.target === overlay) {
-        W.removeEventListener('lz-hot-update-changed', renderModalBody);
-        overlay.remove();
-      }
+      if (ev.target === overlay) closeModal();
     };
     W.addEventListener('lz-hot-update-changed', renderModalBody);
+    W.addEventListener('resize', syncModalViewport);
+    W.addEventListener('scroll', syncModalViewport, true);
+    W.addEventListener('keydown', onKeyDown);
+    if (W.visualViewport) {
+      W.visualViewport.addEventListener('resize', syncModalViewport);
+      W.visualViewport.addEventListener('scroll', syncModalViewport);
+    }
     overlay.appendChild(card);
     D.body.appendChild(overlay);
+    try {
+      if (typeof overlay.showPopover === 'function' && !overlay.matches(':popover-open')) {
+        overlay.showPopover();
+      }
+    } catch (_) {}
     renderModalBody();
+    syncModalViewport();
     if (!W[HOT_CACHE_KEY].res) check(false).catch(() => {});
   }
 
@@ -2680,9 +2790,13 @@ function createHotUpdater(deps) {
       return;
     }
 
+    slotEl.style.cssText = 'display:flex;width:100%;min-width:0;';
     const btn = D.createElement('button');
     btn.type = 'button';
     btn.className = 'lzo-cv-util';
+    btn.style.width = '100%';
+    btn.style.minWidth = '0';
+    btn.style.overflow = 'hidden';
     btn.title = (res && res.说明) || '检查脚本、主世界书与动态画卷热更新';
     if (alert) {
       btn.style.borderColor = '#FF5D47';
@@ -2690,9 +2804,10 @@ function createHotUpdater(deps) {
     }
     const dot = D.createElement('span');
     dot.style.cssText = alert
-      ? 'width:7px;height:7px;border-radius:50%;background:#FF5D47;box-shadow:0 0 8px #FF5D47;display:inline-block;margin-right:4px;'
-      : 'width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55;display:inline-block;margin-right:4px;';
+      ? 'width:7px;height:7px;border-radius:50%;background:#FF5D47;box-shadow:0 0 8px #FF5D47;display:inline-block;flex:none;'
+      : 'width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55;display:inline-block;flex:none;';
     const txt = D.createElement('span');
+    txt.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
     txt.textContent = !res
       ? `热更新 v${curVer}`
       : !res.hasBook
@@ -2712,6 +2827,8 @@ function createHotUpdater(deps) {
     renderBarSection,
     mountOpeningSlot,
     openOpeningHotModal,
+    openDiscordUpdatePage,
+    discordUrl: DISCORD_UPDATE_URL,
     prefetchMediaOnly,
     setOptionalScriptIgnored,
     readLocalCardVersion,

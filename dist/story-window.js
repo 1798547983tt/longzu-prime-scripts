@@ -1,4 +1,4 @@
-// 龙族远程正文 story-window.js 1.0.3
+// 龙族远程正文 story-window.js 1.0.4
 /* 龙族剧情窗口 1.0.0（自动生成，请勿直接手改成品） */
 /* 龙族Prime · 剧情窗口纯函数规则引擎（03 龙族剧情窗口 & 07 龙族天机 共用 · ADR-0010）
  * 零 DOM 依赖，可在 Node 测试与浏览器双端直接运行：
@@ -1026,12 +1026,12 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     return r.changed ? `已更新 ${r.changed} 个世界书条目开关。` : '当前窗口与世界书一致，无需改动。';
   }
 
-  // ───────── 悬浮控制面板（100dvh 透明定位层防移动端飞顶） ─────────
+  // ───────── 悬浮控制面板（Top Layer + 视口自校准防移动端飞顶裁切） ─────────
   const CSS = `
-#lzw-layer{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;z-index:9990;pointer-events:none}
-#lzw-layer[hidden]{display:none}
+#lzw-layer{position:fixed;inset:auto;top:var(--lzw-vvt,0px);left:var(--lzw-vvl,0px);width:var(--lzw-vvw,100vw);height:var(--lzw-vvh,100dvh);max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;z-index:2147483641;pointer-events:none}
+#lzw-layer[hidden]{display:none !important}
 #lzw-panel{pointer-events:auto;--bg:#11141B;--bg2:#181D27;--ink:#EDE9DF;--ink2:#AEB4C2;--ink3:#778093;--line:#2A3140;--line2:#465168;--acc:#D4A857;--acc-ink:#10131A;--warn:#E06C53;
-  position:absolute;z-index:1;right:max(12px,env(safe-area-inset-right));bottom:max(82px,calc(env(safe-area-inset-bottom) + 82px));width:min(392px,calc(100vw - 24px));max-height:min(640px,calc(100dvh - 116px));
+  position:absolute;z-index:1;right:max(12px,env(safe-area-inset-right));bottom:max(82px,calc(env(safe-area-inset-bottom) + 82px));width:min(392px,calc(100vw - 24px));max-height:min(640px,calc(var(--lzw-vvh,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 96px));
   display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border:1px solid var(--line2);border-radius:10px;box-shadow:0 20px 54px rgba(0,0,0,.5);font:13.5px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
 #lzw-panel[data-polarity="light"]{--bg:#F5F2EA;--bg2:#ECE7DA;--ink:#1D1B18;--ink2:#555046;--ink3:#857E71;--line:#D6CEBC;--line2:#9E927C;--acc:#8F2D38;--acc-ink:#FAF7F0;--warn:#B8473C;box-shadow:0 16px 44px rgba(30,24,14,.22)}
 #lzw-panel *{box-sizing:border-box}
@@ -1073,7 +1073,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
 #lzw-panel footer{padding:10px 15px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 #lzw-panel .go{width:100%;min-height:40px;border:0;border-radius:7px;background:var(--acc);color:var(--acc-ink);font-weight:700;letter-spacing:.12em}
 #lzw-panel .go[disabled]{opacity:.5;cursor:default}
-@media (max-width:520px){#lzw-panel{left:12px;right:12px;width:auto;bottom:max(12px,env(safe-area-inset-bottom))}}
+@media (max-width:520px){#lzw-panel{left:12px;right:12px;width:auto;bottom:max(12px,env(safe-area-inset-bottom));max-height:calc(var(--lzw-vvh,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px)}}
 `.trim();
 
   let layer = null;
@@ -1178,6 +1178,44 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
       : `已手动锁幕至「${targetActId}」。${noteOf(syncRes)}`;
   }
 
+  let layerOffL = 0;
+  let layerOffT = 0;
+  function syncLayerViewport() {
+    if (!layer || layer.hidden || !layer.isConnected) return;
+    const vv = W.visualViewport;
+    const vw = Math.max(240, Math.round((vv && vv.width) || Number(W.innerWidth) || 360));
+    const vh = Math.max(240, Math.round((vv && vv.height) || Number(W.innerHeight) || 640));
+    const wantL = Math.round((vv && vv.offsetLeft) || 0);
+    const wantT = Math.round((vv && vv.offsetTop) || 0);
+    layer.style.setProperty('--lzw-vvw', vw + 'px');
+    layer.style.setProperty('--lzw-vvh', vh + 'px');
+    layer.style.setProperty('--lzw-vvl', layerOffL + 'px');
+    layer.style.setProperty('--lzw-vvt', layerOffT + 'px');
+    if (typeof layer.getBoundingClientRect === 'function') {
+      const r = layer.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) {
+        if (Number.isFinite(r.left) && Math.abs(wantL - r.left) > 0.5) {
+          layerOffL += Math.round(wantL - r.left);
+          layer.style.setProperty('--lzw-vvl', layerOffL + 'px');
+        }
+        if (Number.isFinite(r.top) && Math.abs(wantT - r.top) > 0.5) {
+          layerOffT += Math.round(wantT - r.top);
+          layer.style.setProperty('--lzw-vvt', layerOffT + 'px');
+        }
+      }
+    }
+  }
+
+  function closePanel() {
+    if (!layer) return;
+    try {
+      if (typeof layer.hidePopover === 'function' && layer.matches(':popover-open')) {
+        layer.hidePopover();
+      }
+    } catch (_) {}
+    layer.hidden = true;
+  }
+
   function ensureMount() {
     if (panel && D.body.contains(layer)) return;
     styleNode = D.getElementById('lzw-style');
@@ -1189,7 +1227,24 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     }
     panel = el('section', { id: 'lzw-panel', role: 'dialog', 'aria-label': NAME });
     layer = el('div', { id: 'lzw-layer', hidden: true }, panel);
+    if (typeof layer.showPopover === 'function') {
+      try { layer.setAttribute('popover', 'manual'); } catch (_) {}
+    }
     D.body.append(layer);
+    W.addEventListener('resize', syncLayerViewport);
+    W.addEventListener('scroll', syncLayerViewport, true);
+    stops.push(() => {
+      W.removeEventListener('resize', syncLayerViewport);
+      W.removeEventListener('scroll', syncLayerViewport, true);
+    });
+    if (W.visualViewport) {
+      W.visualViewport.addEventListener('resize', syncLayerViewport);
+      W.visualViewport.addEventListener('scroll', syncLayerViewport);
+      stops.push(() => {
+        W.visualViewport.removeEventListener('resize', syncLayerViewport);
+        W.visualViewport.removeEventListener('scroll', syncLayerViewport);
+      });
+    }
   }
 
   function renderPanel() {
@@ -1273,7 +1328,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
         'header',
         {},
         el('b', { text: NAME }),
-        el('button', { type: 'button', class: 'x', 'aria-label': '关闭', text: '×', onclick: () => { layer.hidden = true; } }),
+        el('button', { type: 'button', class: 'x', 'aria-label': '关闭', text: '×', onclick: () => closePanel() }),
       ),
       el(
         'div',
@@ -1457,6 +1512,13 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
   function openPanel() {
     ensureMount();
     layer.hidden = false;
+    try {
+      if (typeof layer.showPopover === 'function') {
+        if (layer.matches(':popover-open')) layer.hidePopover();
+        layer.showPopover();
+      }
+    } catch (_) {}
+    syncLayerViewport();
     renderPanel();
     run(async () => {
       await inspect(false);
@@ -1466,7 +1528,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
 
   function togglePanel() {
     if (layer && !layer.hidden) {
-      layer.hidden = true;
+      closePanel();
       return;
     }
     openPanel();
@@ -1543,7 +1605,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     inspect: (skipTail) => run(() => inspect(skipTail)),
     open: openPanel,
     toggle: togglePanel,
-    close: () => { if (layer) layer.hidden = true; },
+    close: () => closePanel(),
     destroy() {
       if (destroyed) return;
       destroyed = true;
