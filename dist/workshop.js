@@ -1,4 +1,4 @@
-// 龙族远程正文 workshop.js 1.0.1
+// 龙族远程正文 workshop.js 1.0.2
 // 龙族创意工坊（迎着阳光盛大逃亡）卡内入口 1.0.0：由 创意工坊/site/entry/build.mjs 自动生成，连接 https://longzu.730107129.xyz
 (() => {
 'use strict';

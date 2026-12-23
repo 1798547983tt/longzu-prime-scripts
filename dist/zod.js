@@ -1,4 +1,4 @@
-// 龙族远程正文 zod.js 1.0.1
+// 龙族远程正文 zod.js 1.0.2
 import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js';
 /* 龙族Prime · 双轨主题沙盒与零频闪样式编译器（状态栏主题 bar-theme / 正文画卷主题 prose-theme）
  * 同时供 龙族ZOD / 龙族状态栏 / 龙族楼层 / 创意工坊服务端与前端 共用（纯函数 + 可选浏览器注册表挂载）。
@@ -3763,12 +3763,24 @@ function projection(s, audience = '角色') {
   const p = m.当前位置;
   const guide = g.定位;
   const seen = Object.entries(m.标记).filter(([, a]) => a.可见 && [p.地点ID, ...p.周边].includes(a.地点));
+  const dateOrderKey = (v) => {
+    if (v === '神话纪元') return -1e12;
+    const mt = typeof v === 'string' && v.trim().match(/^(公元前|-|公元)?(\d{1,4})[年/.-](\d{1,2})[月/.-](\d{1,2})日?$/);
+    if (!mt) return NaN;
+    const y = Number(mt[2]),
+      mo = Number(mt[3]),
+      d = Number(mt[4]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
+    return (mt[1] === '-' || mt[1] === '公元前' ? -y : y) * 10000 + mo * 100 + d;
+  };
+  const curDateKey = dateOrderKey(t.日期);
+  const anchorDateKey = dateOrderKey(guide.当前事件日期);
   const preCanonEarly =
     guide.自由间期 &&
     guide.当前事件日期 &&
-    Number.isFinite(day(t.日期)) &&
-    Number.isFinite(day(guide.当前事件日期)) &&
-    day(t.日期) < day(guide.当前事件日期);
+    Number.isFinite(curDateKey) &&
+    Number.isFinite(anchorDateKey) &&
+    curDateKey < anchorDateKey;
   Object.assign(out, {
     时空: t,
     原作指导: {

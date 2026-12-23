@@ -1,6 +1,6 @@
-// 龙族远程正文 opening.js 1.0.1
+// 龙族远程正文 opening.js 1.0.2
 // 龙族开局 1.0.0 · 由 变量系统/源码/构建开局.cjs 自动生成，外观单源取自 样稿/开局样稿.html（ADR 0007）。
-const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.1","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.1"};
+const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.2","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.2"};
 /* 龙族Prime 世界书：远程分片安装与无损增量合并引擎（ADR-0010）
  * 轻量卡不内嵌庞大 character_book（仅保留 extensions.world = "龙族Prime"），由开局页或状态栏热更新面板从 jsDelivr 拉取分片，
  * 按 SillyTavern 原生三步写入：convertCharacterBook → saveWorldInfo(名, 数据, true) → updateWorldInfoList。
@@ -524,18 +524,29 @@ function isValidSemver(v) {
 
 /** 根据 release.json 组装远程脚本加载器外壳 */
 function buildStubFromRelease(rel, item, fallbackCfg) {
+  const repo = rel.repo || (fallbackCfg && fallbackCfg.repo);
+  const br = rel.branch || (fallbackCfg && fallbackCfg.branch) || 'main';
+  const cdns = rel.cdns || (fallbackCfg && fallbackCfg.cdns) || [];
+  let chs = rel.channels || (fallbackCfg && fallbackCfg.channels);
+  if ((!Array.isArray(chs) || !chs.length) && repo && Array.isArray(cdns) && cdns.length) {
+    chs = cdns.map((c) => `${c}${repo}@${br}/channels.json`);
+    if (cdns.some((c) => String(c).includes('jsdelivr.net'))) {
+      chs.push(`https://raw.githubusercontent.com/${repo}/${br}/channels.json`);
+    }
+  }
   const conf = {
     name: item.name,
     file: item.file,
-    repo: rel.repo || (fallbackCfg && fallbackCfg.repo),
+    repo,
     major: rel.major,
     min: rel.version,
-    cdns: rel.cdns || (fallbackCfg && fallbackCfg.cdns),
-    channels: rel.channels || (fallbackCfg && fallbackCfg.channels),
-    wait: rel.wait || 4000,
+    cdns,
+    channels: chs,
+    wait: rel.wait || (fallbackCfg && fallbackCfg.wait) || 4000,
   };
-  if (rel.headWait || (fallbackCfg && fallbackCfg.headWait)) {
-    conf.headWait = rel.headWait || fallbackCfg.headWait;
+  const hw = rel.headWait || (fallbackCfg && fallbackCfg.headWait);
+  if (hw) {
+    conf.headWait = hw;
   }
   return String(rel.loaderTemplate || '')
     .replace('"__LZ_REMOTE_CFG__"', JSON.stringify(conf))
@@ -625,16 +636,32 @@ function planCardHotUpdate(local, rel, fallbackCfg) {
     const curContent = normLf(cur.content || '');
     const curH = h53(curContent);
     const wantStubH = expectedStubH53Of(rel, rs, fallbackCfg);
+    const builtStubH =
+      rs.remote && rel && rel.loaderTemplate && rel.resolverCode
+        ? h53(normLf(buildStubFromRelease(rel, rs, fallbackCfg)))
+        : null;
     const wantFullH = typeof rs.contentH53 === 'string' ? rs.contentH53 : null;
 
     if (rs.remote) {
       let ok = false;
       if (wantStubH && curH === wantStubH) ok = true;
+      else if (builtStubH && curH === builtStubH) ok = true;
       else if (wantFullH && curH === wantFullH) ok = true;
-      else if (!wantStubH && !wantFullH && curContent.includes('LZ_REMOTE')) {
+      else if (curContent.includes('LZ_REMOTE') && curContent.includes('pagehide')) {
         const m = curContent.match(/"major"\s*:\s*(\d+)/);
         const minM = curContent.match(/"min"\s*:\s*"([^"]+)"/);
-        ok = !!(m && Number(m[1]) === rel.major && minM && semverCmp(minM[1], rel.version) >= 0);
+        const fileM = curContent.match(/"file"\s*:\s*"([^"]+)"/);
+        const repoM = curContent.match(/"repo"\s*:\s*"([^"]+)"/);
+        const wantRepo = rel.repo || (fallbackCfg && fallbackCfg.repo) || '';
+        ok = !!(
+          m &&
+          Number(m[1]) === rel.major &&
+          minM &&
+          isValidSemver(minM[1]) &&
+          semverCmp(minM[1], rel.version) >= 0 &&
+          (!rs.file || (fileM && fileM[1] === rs.file)) &&
+          (!wantRepo || (repoM && repoM[1] === wantRepo))
+        );
       }
       if (!ok) outdatedScripts.push(rs.name);
     } else if (wantFullH && curH !== wantFullH) {
@@ -1508,11 +1535,55 @@ function createHotUpdater(deps) {
           }
           return list;
         };
+        const readCharRegs = () => {
+          if (!getRegex) return null;
+          for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }, { scope: 'character' }]) {
+            try {
+              const r = getRegex(opt);
+              if (Array.isArray(r) && (r.length > 0 || opt.scope === 'character')) return r;
+            } catch (_) {}
+          }
+          return null;
+        };
+        const verifyRegsSynced = (regs) => {
+          if (!Array.isArray(regs)) return false;
+          for (const want of rel.regexes) {
+            const got = regs.find((r) => r && (r.id === want.id || (r.script_name || r.scriptName) === want.scriptName));
+            const gotFind = got ? normLf(got.find_regex ?? got.findRegex ?? '') : null;
+            const gotRep = got ? normLf(got.replace_string ?? got.replaceString ?? '') : null;
+            if (!got || gotFind !== normLf(want.findRegex ?? '') || gotRep !== normLf(want.replaceString ?? '')) return false;
+          }
+          return true;
+        };
         if (updRegex) {
-          await updRegex(mergeRegs, { type: 'character' });
+          let synced = false;
+          for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }]) {
+            try {
+              await updRegex(mergeRegs, opt);
+              const after = readCharRegs();
+              if (!after || verifyRegsSynced(after)) {
+                synced = true;
+                break;
+              }
+            } catch (_) {}
+          }
+          if (!synced && repRegex) {
+            const curRegs = readCharRegs() || local.regexes || [];
+            for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }]) {
+              try {
+                await repRegex(mergeRegs(curRegs), opt);
+                if (verifyRegsSynced(readCharRegs())) break;
+              } catch (_) {}
+            }
+          }
         } else if (repRegex) {
-          const curRegs = getRegex ? getRegex({ type: 'character' }) || [] : local.regexes || [];
-          await repRegex(mergeRegs(curRegs), { type: 'character' });
+          const curRegs = readCharRegs() || local.regexes || [];
+          for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }]) {
+            try {
+              await repRegex(mergeRegs(curRegs), opt);
+              if (verifyRegsSynced(readCharRegs())) break;
+            } catch (_) {}
+          }
         }
         if (reChanged) summary.push(`同步局部正则 ${reChanged} 条`);
       }
@@ -2389,13 +2460,14 @@ const OPEN_VIDEOS = {};
     },
   };
 
-  // 将 0 楼 <开局创建角色> 占位符替换为 1999 封面菜单或已开局秘档卡
-  function mountCoverInChat() {
+  // 将 0 楼 <开局创建角色> 占位符替换为 1999 封面菜单或已开局秘档卡（指纹幂等保护，避免正常发消息时重刷 0 楼引发滚动锚点回顶）
+  function mountCoverInChat(force = false) {
     const mes0 = D.querySelector('#chat .mes[mesid="0"] .mes_text');
     if (!mes0) return;
     let slot = mes0.querySelector('.lzo-host-slot');
+    const rec = readRecord();
     const rawMes = String(chatArr()[0]?.mes || '');
-    const hasToken = rawMes.includes(TOKEN) || mes0.textContent.includes(TOKEN) || !!readRecord();
+    const hasToken = rawMes.includes(TOKEN) || mes0.textContent.includes(TOKEN) || !!rec;
     if (!slot) {
       if (!hasToken) return;
       mes0.innerHTML = '';
@@ -2403,6 +2475,12 @@ const OPEN_VIDEOS = {};
       slot.className = 'lzo-host-slot';
       mes0.appendChild(slot);
     }
+    const draft = !rec && host.loadDraft ? host.loadDraft() : null;
+    const sig = rec
+      ? `done:${chatId()}:${rec.姓名 || ''}:${rec.开局卡号 || ''}:${rec.日期 || ''}:${rec.扮演模式 || ''}`
+      : `open:${chatId()}:${draft ? [draft.纪章 || '', draft.姓名 || '', draft.原作ID || ''].join(':') : ''}`;
+    if (!force && slot.__lzCoverSig === sig && slot.childElementCount > 0) return;
+    slot.__lzCoverSig = sig;
     W.LZOpening.cover(slot, host);
   }
 
@@ -2418,10 +2496,10 @@ const OPEN_VIDEOS = {};
     } catch (_) {}
   };
 
-  bindEv('CHAT_CHANGED', 'chat_id_changed', () => { W.LZOpening.close(); W.setTimeout(mountCoverInChat, 60); });
-  bindEv('CHARACTER_MESSAGE_RENDERED', 'character_message_rendered', (id) => { if (Number(id) === 0 || id == null) mountCoverInChat(); });
-  bindEv('MESSAGE_UPDATED', 'message_updated', (id) => { if (Number(id) === 0 || id == null) mountCoverInChat(); });
-  bindEv('MESSAGE_DELETED', 'message_deleted', () => W.setTimeout(mountCoverInChat, 50));
+  bindEv('CHAT_CHANGED', 'chat_id_changed', () => { W.LZOpening.close(); W.setTimeout(() => mountCoverInChat(true), 60); });
+  bindEv('CHARACTER_MESSAGE_RENDERED', 'character_message_rendered', (id) => { if (id === 0 || id === '0') mountCoverInChat(false); });
+  bindEv('MESSAGE_UPDATED', 'message_updated', (id) => { if (id === 0 || id === '0') mountCoverInChat(false); });
+  bindEv('MESSAGE_DELETED', 'message_deleted', () => W.setTimeout(() => mountCoverInChat(false), 50));
 
   // 绑定酒馆助手脚本面板快捷按钮
   if (eventOn) {
@@ -2439,8 +2517,8 @@ const OPEN_VIDEOS = {};
   }
 
   const onHotOrExt = () => {
-    if (W.LZOpening && typeof W.LZOpening.isOpen === 'function' && !W.LZOpening.isOpen()) {
-      mountCoverInChat();
+    if (!readRecord() && W.LZOpening && typeof W.LZOpening.isOpen === 'function' && !W.LZOpening.isOpen()) {
+      mountCoverInChat(true);
     }
   };
   W.addEventListener('lz-ext-registry-changed', onHotOrExt);
