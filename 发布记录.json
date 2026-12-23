@@ -1,0 +1,42 @@
+{
+  "1.0.0": {
+    "files": {
+      "floor.js": "29f367c146e61c5b088f9a29d2c43c6588d65f47a130def61770c28c88479062",
+      "zod.js": "c955755be984ad768e10f03cb6132cf36178a51e8d423baed2018063a98195a8",
+      "story-window.js": "40d592ec48bab1cc9fe2eadc5052b50c526782afd7a5ec4944c490e29928df27",
+      "opening.js": "aab010d132fb2d314e2e1586be4707f687098036df45d924d91f48dfb1ff6c78",
+      "workshop.js": "5b8a07eae9573bc022aa3fac9e8530ff5370c90a46870f4eb6661e2b4972df20",
+      "status-bar.js": "8d9cfaa25907fd99a8e452b9e89163d3b721343b70ef0789128d947baa2d1f75",
+      "tianji.js": "d5e8333fbdbab5c756e59440a00d23d815d45d9abf840209fc93becdfde6ddfe",
+      "core-qianchenhuixiang.js": "1f7c10e786004fd04efc1054754368dc7e2244b294e7df01dec65e834f91e3cd",
+      "gf-moguijiaoyiting.js": "5f87793b463ab322797b6127994f9572161fe94f13486e56609647b444dc3535",
+      "release.json": "f3f5822d417cb64f64afce03d03af4a2a62813b2910eb0fbdb7493be22fe290f"
+    },
+    "scripts": {
+      "floor.js": "龙族楼层",
+      "zod.js": "龙族ZOD",
+      "story-window.js": "龙族剧情窗口",
+      "opening.js": "龙族开局",
+      "workshop.js": "龙族创意工坊",
+      "status-bar.js": "龙族状态栏",
+      "tianji.js": "龙族天机",
+      "core-qianchenhuixiang.js": "龙族核心·前尘回响",
+      "gf-moguijiaoyiting.js": "龙族金手指·魔鬼交易厅"
+    },
+    "book": {
+      "书版本": "514cc43e3f09",
+      "标签": "1.0.0",
+      "条数": 536,
+      "字节": 6795004,
+      "files": {
+        "manifest.json": "c33c82adcc34df12e0625fcc0260ad51674fd87c52064b31fe2a7c9cf6922e56",
+        "part-01.json": "f997a00d4d209aacf164d5af397efb1bf2a4fdc014727eede3f12d1d69d552bd",
+        "part-02.json": "31cb279bd2234da8a8612d67e050bd1e81f78baea73a4af1dc8a7915191bdf9a"
+      }
+    },
+    "openingMedia": {
+      "count": 9,
+      "totalBytes": 12264989
+    }
+  }
+}

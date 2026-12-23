@@ -1,0 +1,82 @@
+{
+  "version": "1.0.0",
+  "cardVersion": "1.0.0",
+  "repo": "1798547983tt/longzu-prime-scripts",
+  "ref": "1.0.0",
+  "prefix": "opening/videos/",
+  "totalBytes": 12264989,
+  "videos": [
+    {
+      "num": "00",
+      "key": "00_opening",
+      "name": "卡塞尔之门·总序画卷",
+      "file": "00_opening.mp4",
+      "bytes": 1040408,
+      "hash": "76fc919b44a0db63"
+    },
+    {
+      "num": "01",
+      "key": "01_norma",
+      "name": "I · 哀悼之翼（诺玛）",
+      "file": "01_norma.mp4",
+      "bytes": 1693131,
+      "hash": "587492e8935945ee"
+    },
+    {
+      "num": "02",
+      "key": "02_zero",
+      "name": "II · 冰海王座（零）",
+      "file": "02_zero.mp4",
+      "bytes": 2245308,
+      "hash": "66e8990ba3f19519"
+    },
+    {
+      "num": "03",
+      "key": "03_chenwenwen",
+      "name": "III · 火之晨曦（陈雯雯）",
+      "file": "03_chenwenwen.mp4",
+      "bytes": 1030806,
+      "hash": "aac3aa2250a8acf5"
+    },
+    {
+      "num": "04",
+      "key": "04_xiami",
+      "name": "IV · 悼亡者之瞳（夏弥）",
+      "file": "04_xiami.mp4",
+      "bytes": 845979,
+      "hash": "417fe7d1594670a8"
+    },
+    {
+      "num": "05",
+      "key": "05_erii",
+      "name": "V · 黑月之潮（上杉绘梨衣）",
+      "file": "05_erii.mp4",
+      "bytes": 1285826,
+      "hash": "fdf412c51cfb5846"
+    },
+    {
+      "num": "06",
+      "key": "06_nono",
+      "name": "VI · 奥丁之渊（陈墨瞳）",
+      "file": "06_nono.mp4",
+      "bytes": 801478,
+      "hash": "d8f53e5f17767024"
+    },
+    {
+      "num": "07",
+      "key": "07_suqian",
+      "name": "VII · 悼亡者归来（苏茜）",
+      "file": "07_suqian.mp4",
+      "bytes": 1852212,
+      "hash": "03ece1447da37d8b"
+    },
+    {
+      "num": "08",
+      "key": "08_mai",
+      "name": "VIII · 世界的重启（酒德麻衣）",
+      "file": "08_mai.mp4",
+      "bytes": 1469841,
+      "hash": "a08f8f3e48f7edd2"
+    }
+  ]
+}
