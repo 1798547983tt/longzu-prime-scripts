@@ -1,4 +1,4 @@
-// 龙族远程正文 zod.js 1.0.0
+// 龙族远程正文 zod.js 1.0.1
 import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js';
 /* 龙族Prime · 双轨主题沙盒与零频闪样式编译器（状态栏主题 bar-theme / 正文画卷主题 prose-theme）
  * 同时供 龙族ZOD / 龙族状态栏 / 龙族楼层 / 创意工坊服务端与前端 共用（纯函数 + 可选浏览器注册表挂载）。
@@ -1480,36 +1480,48 @@ function rank(p) {
 }
 const dimensions = ['无', '极弱', '弱', '中', '强', '极强'];
 const levels = [0, 10, 30, 50, 75, 95];
-// 序列仅作知识属性。分卷档和底本存在异文，多个候选时不替使用者作出裁决。
+// 序列仅作知识属性。官方《言灵周期表》与连载/修订各版存在异文，首项放官方标准序列，多个候选时不替使用者强裁单一值。
 const spellBook = {
-  蛇: [[14, 19], '战术素养'],
-  炽日: [[28]],
-  王之侍: [[28], '近战搏杀'],
-  冥照: [[54, 69], '速度机动'],
+  冬: [[1], '言灵威能', '青铜与火'],
+  催眠: [[14], '精神与炼金', '白王精神'],
+  阴雷: [[17], '言灵威能', '天空与风'],
+  蛇: [[18, 19, 14], '战术素养', '天空与风'],
+  钥匙: [[22], '精神与炼金', '白王精神'],
+  王之侍: [[27, 28], '近战搏杀', '黑王衍生'],
+  炽日: [[28], '言灵威能', '青铜与火'],
+  阴流: [[35], '速度机动', '天空与风'],
+  鬼魂: [[37], '战术素养', '白王精神'],
+  戒律: [[39, 80, 107], '精神与炼金', '精神封禁'],
   镰鼬: [[59], '战术素养', '天空与风'],
+  天演: [[66, 70, 33], '战术素养', '白王精神'],
+  冥照: [[69, 54, 57], '速度机动', '海洋与水'],
   吸血镰: [[71], '言灵威能', '天空与风'],
-  天演: [[66], '战术素养'],
-  刹那: [[72], '速度机动'],
+  刹那: [[72], '速度机动', '天空与风'],
   风王之瞳: [[74], '言灵威能', '天空与风'],
-  戒律: [[80], '精神与炼金'],
-  无尘之地: [[81], '防御再生'],
-  剑御: [[83]],
-  时间零: [[84], '速度机动'],
+  无尘之地: [[81, 68], '防御再生', '天空与风'],
+  剑御: [[82, 83], '言灵威能', '青铜与火'],
+  时间零: [[84], '速度机动', '时间权柄'],
+  青铜御座: [[87], '防御再生', '青铜与火'],
   君焰: [[89], '言灵威能', '青铜与火'],
-  王权: [[91]],
-  因陀罗: [[94]],
+  王权: [[91], '言灵威能', '白王皇血'],
+  因陀罗: [[94], '言灵威能', '天空与风'],
+  天地为炉: [[96], '精神与炼金', '青铜与火'],
+  黑日: [[110], '言灵威能', '青铜与火'],
   审判: [[111], '言灵威能', '白王'],
-  莱茵: [[112, 113]],
+  莱茵: [[112, 113], '言灵威能'],
   烛龙: [[114], '言灵威能', '青铜与火'],
-  湿婆业舞: [[117]],
-  神谕: [[121], '精神与炼金'],
-  镜瞳: [[], '精神与炼金'],
-  不要死: [[], '防御再生'],
+  归墟: [[115], '言灵威能', '海洋与水'],
+  湿婆业舞: [[117], '言灵威能', '大地与山'],
+  神谕: [[121], '精神与炼金', '白王'],
+  精神侧写: [[], '精神与炼金', '特殊精神天赋'],
+  镜瞳: [[], '精神与炼金', '白王精神'],
+  金刚界: [[], '防御再生', '大地与山'],
+  鬼胜: [[], '近战搏杀', '白王皇血'],
+  不要死: [[], '防御再生', '魔鬼契约'],
   风暴角: [[], '言灵威能', '天空与风'],
-  黑日: [[]],
-  梦貘: [[], '精神与炼金'],
+  梦貘: [[], '精神与炼金', '白王精神'],
   皇帝: [[], '精神与炼金', '黑王'],
-  九婴: [[]],
+  九婴: [[], '言灵威能', '海洋与水'],
 };
 function fillSpell(s, key, input) {
   const name = (s.名称 || key).replace(/^言灵[·・:：\s]*/, '').trim();
@@ -1521,8 +1533,8 @@ function fillSpell(s, key, input) {
   if (s.序列 == null && row[0].length === 1) s.序列 = row[0][0];
   if (!s.王系 && row[2]) s.王系 = row[2];
   if (!own(input, '方向') && row[1]) s.方向 = row[1];
-  if (!own(input, '高危') && (s.序列 >= 101 || ['君焰', '审判', '风暴角', '莱茵'].includes(name))) s.高危 = true;
-  if (!s.危险等级 && s.高危) s.危险等级 = s.序列 >= 113 ? '绝密' : '高危';
+  if (!own(input, '高危') && (s.序列 >= 89 || ['君焰', '王权', '因陀罗', '天地为炉', '黑日', '审判', '风暴角', '梦貘', '莱茵', '烛龙', '归墟', '湿婆业舞', '神谕', '皇帝'].includes(name))) s.高危 = true;
+  if (!s.危险等级 && s.高危) s.危险等级 = s.序列 >= 111 || ['审判', '莱茵', '烛龙', '归墟', '湿婆业舞', '神谕', '皇帝'].includes(name) ? '绝密' : '高危';
   if (name === '镰鼬') s.进阶 = unique([...s.进阶, '吸血镰']);
 }
 const depthOf = (h) => ['未开启', '一度', '二度', '三度', '四度'].indexOf(h.暴血);
@@ -1890,6 +1902,16 @@ function completed(s, id) {
   const status = g.事件[id];
   const inPast = e.i < (byId[g.游标]?.i ?? (g.已完结 ? Infinity : 0));
   if (status) return status === '已发生' && (inPast || e.幕ID === byId[g.游标]?.幕ID);
+  if (
+    inPast &&
+    g.开局卡号 &&
+    g.游标 === g.开局卡号 &&
+    day(s.时空.日期) < day(byId[g.开局卡号]?.日期) &&
+    Number.isFinite(day(e.日期)) &&
+    day(e.日期) > day(s.时空.日期)
+  ) {
+    return false;
+  }
   return inPast;
 }
 const deathCards = {
@@ -2019,13 +2041,13 @@ function historyOf(s) {
     记得楚子航: forgotten ? ['路明非', ...(done('4A-0012-03') || done('4B-0014-05') ? ['苏小妍'] : [])] : [],
   };
 }
-function initGuide(s, at) {
+function initGuide(s, at, keepDate = false) {
   const t = s.时空,
     g = s.原作指导;
   const start = own(byId, at) ? byId[at] : null;
   if (start) {
     t.当前卷 = start.卷;
-    t.日期 = start.日期;
+    if (!keepDate || !t.日期) t.日期 = start.日期;
     t.轮回段 = start.轮回段;
     t.时层 = start.时层;
   }
@@ -2073,6 +2095,7 @@ function currentGuide(s) {
     下一幕: list.length && next ? next.幕ID : '',
     下一幕名: list.length && next ? DB.stages[next.幕ID][1] : '',
     当前事件: lock ? due[0]?.卡号 || list[0].卡号 : g.游标,
+    当前事件日期: (lock ? due[0] || list[0] : start)?.日期 || '',
     到期: due.map((e) => e.卡号),
     待分支: g.已完结 && t.正典分支 === '共享',
     自由间期: between && !lock,
@@ -3123,7 +3146,7 @@ function finishRoot(s, ctx = {}) {
   s.版本 = '1.0.0';
   const g = s.原作指导;
   if (!own(byId, g.游标) && g.已完结) g.游标 = '';
-  if (!own(byId, g.游标) && !g.已完结) initGuide(s, g.开局卡号);
+  if (!own(byId, g.游标) && !g.已完结) initGuide(s, g.开局卡号, Boolean(ctx?.keepDate));
   g.定位 = currentGuide(s);
   g.基准 = historyOf(s);
   mergeIdentities(s);
@@ -3148,19 +3171,23 @@ function restoreDefaults(h, p) {
   if (h.评级 === '未知') h.评级 = p.种属.match(/([SABCDEF])级/)?.[1] || '未知';
 }
 function createGame(input = {}) {
-  const s = normalize(input);
+  const customDateRaw = input?.时空?.日期 ?? input?.时空?.外界日期 ?? input?.时空?.当前日期 ?? input?.时空?.公历日期;
+  const customDateIso = typeof customDateRaw === 'string' && customDateRaw.trim() ? iso(customDateRaw.trim()) : undefined;
+  const hasCustomDate = Boolean(customDateIso);
+  const s = normalize(input, undefined, { keepDate: hasCustomDate });
   const g = s.原作指导,
     t = s.时空;
+  if (customDateIso) t.日期 = customDateIso;
   const v = t.当前卷;
   g.游标 = '';
   g.已完结 = false;
-  if (!input?.时空?.日期 && !input?.时空?.外界日期 && !g.开局卡号) {
+  if (!hasCustomDate && !g.开局卡号) {
     const e = volumeEvents[v].find((e) => e.轮回段 === '常规主线') || volumeEvents[v][0];
     t.日期 = e.日期;
     t.时层 = e.时层;
     t.轮回段 = e.轮回段;
   }
-  initGuide(s, g.开局卡号);
+  initGuide(s, g.开局卡号, hasCustomDate);
   if (!input?.时空?.地点 && !input?.时空?.位置 && !input?.时空?.所在地) {
     const spots = byId[g.游标]?.场景 || [];
     if (spots.length === 1) t.地点 = spots[0];
@@ -3736,12 +3763,24 @@ function projection(s, audience = '角色') {
   const p = m.当前位置;
   const guide = g.定位;
   const seen = Object.entries(m.标记).filter(([, a]) => a.可见 && [p.地点ID, ...p.周边].includes(a.地点));
+  const preCanonEarly =
+    guide.自由间期 &&
+    guide.当前事件日期 &&
+    Number.isFinite(day(t.日期)) &&
+    Number.isFinite(day(guide.当前事件日期)) &&
+    day(t.日期) < day(guide.当前事件日期);
   Object.assign(out, {
     时空: t,
     原作指导: {
       当前篇: guide.当前篇,
       当前幕: guide.当前幕,
       当前事件: guide.当前事件,
+      ...(preCanonEarly
+        ? {
+            下一事件原定日期: guide.当前事件日期,
+            提前入局说明: `当前公历（${t.日期}）早于锚定原著事件【${guide.当前事件}】原定日期（${guide.当前事件日期}），尚未进入该幕原著剧情；未到期原著事件严禁提前强行发生，允许主角自由布局改写因果。`,
+          }
+        : {}),
       到期: guide.事件表.filter(([k]) => guide.到期.includes(k)),
       自由间期: guide.自由间期,
       待分支: guide.待分支,

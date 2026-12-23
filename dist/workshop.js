@@ -1,4 +1,4 @@
-// 龙族远程正文 workshop.js 1.0.0
+// 龙族远程正文 workshop.js 1.0.1
 // 龙族创意工坊（迎着阳光盛大逃亡）卡内入口 1.0.0：由 创意工坊/site/entry/build.mjs 自动生成，连接 https://longzu.730107129.xyz
 (() => {
 'use strict';
@@ -1822,7 +1822,10 @@ function builtinSaveSettings(scriptWindow, hostWindow) {
 function createTavern(scriptWindow) {
   const win = resolveHostWindow(scriptWindow);
   const api = helperApi(scriptWindow, win);
-  const missing = [...REQUIRED.filter(n => !api(n)), ...ST_REQUIRED.filter(n => typeof stContext(win)?.[n] !== 'function').map(n => `SillyTavern.${n}`)];
+  const calcMissing = () => [
+    ...REQUIRED.filter(n => !api(n)),
+    ...ST_REQUIRED.filter(n => typeof stContext(win)?.[n] !== 'function').map(n => `SillyTavern.${n}`),
+  ];
   const need = name => {
     const fn = api(name);
     if (!fn) throw new EntryError(`酒馆助手缺少接口 ${name}：请把酒馆助手更新到 4.11 以上`);
@@ -1864,7 +1867,9 @@ function createTavern(scriptWindow) {
   return {
     win,
     api,
-    missing,
+    get missing() {
+      return calcMissing();
+    },
     version: () => ({ st: safe(() => api('getTavernVersion')?.()), th: safe(() => api('getTavernHelperVersion')?.()) }),
     charId: () => need('getCurrentCharacterId')(),
     charName: () => need('getCurrentCharacterName')(),
@@ -4496,8 +4501,8 @@ function createEntry(scriptWindow) {
     });
   }
 
-  const buttonEvent = tv.api.getButtonEvent?.(BUTTON);
-  if (buttonEvent) events.on(buttonEvent, () => open());
+  const btnEvName = tv.api('getButtonEvent')?.(BUTTON) || BUTTON;
+  events.on(btnEvName, () => open());
 
   checkTimer = setTimeout(() => {
     checkUpdates().catch(() => {});
@@ -4507,7 +4512,7 @@ function createEntry(scriptWindow) {
   const destroy = () => {
     clearTimeout(watchdog);
     clearTimeout(checkTimer);
-    events.clear();
+    events.stopAll();
     bridge?.destroy();
     overlay?.destroy();
   };
@@ -4522,18 +4527,19 @@ function startEntry(scriptWindow = globalThis.window) {
   } catch {}
   const entry = createEntry(scriptWindow);
   host[GLOBAL_KEY] = entry;
-  host.LZWorkshop = { open: opts => entry.openFromCard(opts) };
-  scriptWindow.addEventListener(
-    'pagehide',
-    () => {
-      if (host[GLOBAL_KEY] === entry) {
-        entry.destroy();
-        delete host[GLOBAL_KEY];
-        delete host.LZWorkshop;
-      }
-    },
-    { once: true }
-  );
+  host.LZWorkshop = Object.freeze({ open: opts => entry.openFromCard(opts), version: 1 });
+  try {
+    host.LZOpening?.refresh?.();
+  } catch {}
+  const stop = () => {
+    if (host[GLOBAL_KEY] === entry) {
+      entry.destroy();
+      delete host[GLOBAL_KEY];
+      delete host.LZWorkshop;
+    }
+  };
+  scriptWindow.addEventListener('pagehide', stop, { once: true });
+  scriptWindow.addEventListener('unload', stop, { once: true });
   return entry;
 }
 return { resolveAuthUrl, startEntry };

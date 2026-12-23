@@ -1,4 +1,4 @@
-// 龙族远程正文 core-qianchenhuixiang.js 1.0.0
+// 龙族远程正文 core-qianchenhuixiang.js 1.0.1
 import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js';
 /* 龙族核心 · 前尘回响·唯君忘川（独立官方扩展模块 · ADR-0009）
  * 完全剥离自 龙族ZOD，通过 window.LZExt.registerCore 接入：

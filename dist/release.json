@@ -3,7 +3,7 @@
   "repo": "1798547983tt/longzu-prime-scripts",
   "branch": "main",
   "major": 1,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cdns": [
     "https://testingcf.jsdelivr.net/gh/",
     "https://cdn.jsdelivr.net/gh/",
@@ -43,7 +43,7 @@
         "排除渲染结束标签": "",
         "显示核心审查": false
       },
-      "stubH53": "0baecf25010b95",
+      "stubH53": "1ee2e12a11bddf",
       "contentH53": "0b42ef5061f87e"
     },
     {
@@ -59,8 +59,8 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "09c4b1159493f3",
-      "contentH53": "098c10587298ca"
+      "stubH53": "0fc9917072fe22",
+      "contentH53": "134ab16097ac9d"
     },
     {
       "name": "龙族剧情窗口",
@@ -84,7 +84,7 @@
         "剧情窗口后几幕": 4,
         "窗口移动时提示": false
       },
-      "stubH53": "06afdf0e722412",
+      "stubH53": "081012cb5a158d",
       "contentH53": "00c54e7d3b511d"
     },
     {
@@ -113,8 +113,8 @@
         ]
       },
       "data": {},
-      "stubH53": "142f1be9f52d4b",
-      "contentH53": "04064cfa43527f"
+      "stubH53": "14b18bb30f3f32",
+      "contentH53": "0921d4bf29b10b"
     },
     {
       "name": "龙族创意工坊",
@@ -134,8 +134,8 @@
         ]
       },
       "data": {},
-      "stubH53": "07876a4fa8a9be",
-      "contentH53": "08d5accb7a547b"
+      "stubH53": "0d9245e6b28de7",
+      "contentH53": "0f541e006a9ecd"
     },
     {
       "name": "龙族状态栏",
@@ -150,8 +150,8 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "02b8b622d652bd",
-      "contentH53": "019a952bd39265"
+      "stubH53": "0766e3087f456b",
+      "contentH53": "104df3f7a8347e"
     },
     {
       "name": "龙族天机",
@@ -171,7 +171,7 @@
         ]
       },
       "data": {},
-      "stubH53": "100433fae61c99",
+      "stubH53": "168ebdd8efac1f",
       "contentH53": "051cf94195f7ae"
     },
     {
@@ -187,7 +187,7 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "19be9aff8b8ba5",
+      "stubH53": "03740c5a0e9d4b",
       "contentH53": "0895891a32a04f"
     },
     {
@@ -203,7 +203,7 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "138e18fc7b6788",
+      "stubH53": "17e8943f9af1cc",
       "contentH53": "0eb2d66a9b1452"
     }
   ],
@@ -262,16 +262,16 @@
   ],
   "book": {
     "名": "龙族Prime",
-    "书版本": "514cc43e3f09",
-    "标签": "1.0.0",
+    "书版本": "8ee513dda428",
+    "标签": "1.0.1",
     "条数": 536,
-    "字节": 6795004
+    "字节": 6723567
   },
   "openingMedia": {
     "ready": true,
     "repo": "1798547983tt/longzu-prime-scripts",
     "branch": "main",
-    "ref": "1.0.0",
+    "ref": "1.0.1",
     "prefix": "opening/videos/",
     "totalBytes": 12264989,
     "videos": [
