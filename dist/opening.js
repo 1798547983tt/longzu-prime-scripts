@@ -1,6 +1,6 @@
-// 龙族远程正文 opening.js 1.0.2
+// 龙族远程正文 opening.js 1.0.3
 // 龙族开局 1.0.0 · 由 变量系统/源码/构建开局.cjs 自动生成，外观单源取自 样稿/开局样稿.html（ADR 0007）。
-const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.2","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.2"};
+const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.3","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.3"};
 /* 龙族Prime 世界书：远程分片安装与无损增量合并引擎（ADR-0010）
  * 轻量卡不内嵌庞大 character_book（仅保留 extensions.world = "龙族Prime"），由开局页或状态栏热更新面板从 jsDelivr 拉取分片，
  * 按 SillyTavern 原生三步写入：convertCharacterBook → saveWorldInfo(名, 数据, true) → updateWorldInfoList。

@@ -1,4 +1,4 @@
-// 龙族远程正文 zod.js 1.0.2
+// 龙族远程正文 zod.js 1.0.3
 import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js';
 /* 龙族Prime · 双轨主题沙盒与零频闪样式编译器（状态栏主题 bar-theme / 正文画卷主题 prose-theme）
  * 同时供 龙族ZOD / 龙族状态栏 / 龙族楼层 / 创意工坊服务端与前端 共用（纯函数 + 可选浏览器注册表挂载）。
@@ -3734,13 +3734,22 @@ function settleCombat(s, old, v) {
 function projection(s, audience = '角色') {
   const out = {},
     reader = audience === '读者' && !s.设置.沉浸遮罩;
-  const actorView = {};
+  const actorView = {},
+    offstageView = {};
   for (const [name, a] of Object.entries(s.人物)) {
-    if (!a.在场) continue;
     const hidden = a.原作档案.双重真身 || (a.表层姓名 && a.表层姓名 !== a.姓名) || a.表层种属 || a.表层战力;
     const known =
       reader || !hidden || a.揭晓 || a.知情者.includes('主角') || (!!s.主角.姓名 && a.知情者.includes(s.主角.姓名));
     const alias = a.表层姓名 || a.姓名 || name;
+    if (!a.在场) {
+      offstageView[known ? name : alias] = {
+        位置: a.位置,
+        生死: a.生死判定,
+        好感: a.关系.好感,
+        关系: a.关系.关系,
+      };
+      continue;
+    }
     const view = { 处境: a.处境, 关系: a.关系, 位置: a.位置, 生死: a.生死判定 };
     if (known)
       Object.assign(view, {
@@ -3782,6 +3791,7 @@ function projection(s, audience = '角色') {
     Number.isFinite(anchorDateKey) &&
     curDateKey < anchorDateKey;
   Object.assign(out, {
+    设置: { 训练: s.设置.训练, 启用气运: s.设置.启用气运 },
     时空: t,
     原作指导: {
       当前篇: guide.当前篇,
@@ -3800,6 +3810,21 @@ function projection(s, audience = '角色') {
     },
     主角: hero,
     人物: actorView,
+    ...(Object.keys(offstageView).length ? { 已建档离场人物: offstageView } : {}),
+    ...(Object.keys(s.人物归档 || {}).length
+      ? {
+          已归档人物键: Object.entries(s.人物归档).map(([k, a]) => {
+            const hd = a.原作档案.双重真身 || (a.表层姓名 && a.表层姓名 !== a.姓名) || a.表层种属 || a.表层战力;
+            const kn =
+              reader ||
+              !hd ||
+              a.揭晓 ||
+              a.知情者.includes('主角') ||
+              (!!s.主角.姓名 && a.知情者.includes(s.主角.姓名));
+            return kn ? k : a.表层姓名 || a.姓名 || k;
+          }),
+        }
+      : {}),
     钱包: s.钱包,
     行囊: s.行囊,
     地图: {
@@ -3825,6 +3850,7 @@ function projection(s, audience = '角色') {
     );
   if (s.叙事核心.名称) out.叙事核心 = s.叙事核心.名称;
   if (s.金手指.名称) out.金手指 = s.金手指.名称;
+  if (Array.isArray(s.结算?.警告) && s.结算.警告.length) out.上轮校验提醒 = s.结算.警告;
   out.扩展提示 = s.扩展提示;
   return out;
 }

@@ -1,4 +1,4 @@
-// 龙族远程正文 gf-moguijiaoyiting.js 1.0.2
+// 龙族远程正文 gf-moguijiaoyiting.js 1.0.3
 import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js';
 /* 龙族金手指 · 魔鬼交易厅（独立官方扩展模块 · ADR-0009）
  * 完全剥离自 龙族ZOD，通过 window.LZExt.registerGf 接入：
