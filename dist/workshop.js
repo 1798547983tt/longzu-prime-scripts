@@ -1,4 +1,4 @@
-// 龙族远程正文 workshop.js 1.0.4
+// 龙族远程正文 workshop.js 1.0.5
 // 龙族创意工坊（迎着阳光盛大逃亡）卡内入口 1.0.0：由 创意工坊/site/entry/build.mjs 自动生成，连接 https://longzu.730107129.xyz
 (() => {
 'use strict';
@@ -1002,9 +1002,11 @@ const {
   BUILTIN_CORES,
   BUILTIN_GFS,
   BUILTIN_LUCK_NAMES,
+  CORE_SCRIPTS,
   EXT_ID_RE,
   RESERVED_CORE_NAMES,
   RESERVED_GF_NAMES,
+  isEntryScript,
   isManagedExtEntry,
   parseCoreEntryName,
   parseGfEntryName,
@@ -1035,9 +1037,9 @@ const GF_SCRIPT_RE = /^龙族金手指·(.+)$/u;
 const THEME_SCRIPT_RE = /^龙族(?:状态栏|正文)?主题·(.+)$/u;
 
 const REGISTER_CORE_RE =
-  /\bregisterLZExt\s*\(\s*['"`](?:core|叙事核心)['"`]|\bLZExt\s*\.\s*registerCore\s*\(|\bLZExt\s*\.\s*register\s*\(\s*['"`](?:core|叙事核心)['"`]|__LZ_EXT_QUEUE__[\s\S]*?['"`]core['"`]/;
+  /\bregisterLZExt\s*\(\s*['"`](?:core|叙事核心)['"`]|\bLZExt\s*\.\s*registerCore\s*\(|\bLZExt\s*\.\s*register\s*\(\s*['"`](?:core|叙事核心)['"`]|__LZ_EXT_QUEUE__\s*(?:\.\s*push\s*\(|\[\s*\d+\s*\]\s*=)\s*\[\s*['"`](?:core|叙事核心)['"`]/;
 const REGISTER_GF_RE =
-  /\bregisterLZExt\s*\(\s*['"`](?:gf|金手指)['"`]|\bLZExt\s*\.\s*registerGf\s*\(|\bLZExt\s*\.\s*register\s*\(\s*['"`](?:gf|金手指)['"`]|__LZ_EXT_QUEUE__[\s\S]*?['"`]gf['"`]/;
+  /\bregisterLZExt\s*\(\s*['"`](?:gf|金手指)['"`]|\bLZExt\s*\.\s*registerGf\s*\(|\bLZExt\s*\.\s*register\s*\(\s*['"`](?:gf|金手指)['"`]|__LZ_EXT_QUEUE__\s*(?:\.\s*push\s*\(|\[\s*\d+\s*\]\s*=)\s*\[\s*['"`](?:gf|金手指)['"`]/;
 const REGISTER_THEME_RE =
   /\bLZExt\s*\.\s*(?:registerBarTheme|registerProseTheme)\s*\(|\bLZ(?:Bar|Prose)\s*\.\s*registerTheme\s*\(|\bregisterLZExt\s*\(\s*['"`](?:bar-theme|prose-theme)['"`]/;
 
@@ -1343,6 +1345,9 @@ function inspectExtensionPack(parts, requestedSections = []) {
     }
 
     if (p.kind === 'script') {
+      if (CORE_SCRIPTS.includes(name) || isEntryScript(name)) {
+        return;
+      }
       const cm = CORE_SCRIPT_RE.exec(name);
       const code = String(p.data?.content ?? '');
       if (cm) {

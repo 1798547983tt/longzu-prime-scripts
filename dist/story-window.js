@@ -1,4 +1,4 @@
-// 龙族远程正文 story-window.js 1.0.4
+// 龙族远程正文 story-window.js 1.0.5
 /* 龙族剧情窗口 1.0.0（自动生成，请勿直接手改成品） */
 /* 龙族Prime · 剧情窗口纯函数规则引擎（03 龙族剧情窗口 & 07 龙族天机 共用 · ADR-0010）
  * 零 DOM 依赖，可在 Node 测试与浏览器双端直接运行：
@@ -804,14 +804,33 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     if (ins) await ins(patch, { type: 'script' });
   }
 
+  const DRAGON_BOOK_RE = /^龙族Prime(?:\s*[(（_\-·vV\d].*)?$/u;
+  const isDragonBookName = (n) => {
+    const s = String(n || '').trim();
+    return s === '龙族Prime' || DRAGON_BOOK_RE.test(s);
+  };
+
   function primaryBook() {
     try {
       const f = api('getCharWorldbookNames');
-      const r = f && f('current');
-      const p = (r && r.primary) || null;
+      const r = (f && f('current')) || {};
+      const p = r.primary || null;
+      const add = Array.isArray(r.additional) ? r.additional : [];
       const g = api('getWorldbookNames');
       const names = g ? g() : null;
-      return p && (!Array.isArray(names) || names.includes(p)) ? p : null;
+      const gg = api('getGlobalWorldbookNames');
+      const globals = gg ? gg() || [] : [];
+      const exists = (n) => !!n && (!Array.isArray(names) || names.includes(n));
+      if (p && exists(p)) return p;
+      const addHit = add.find((n) => isDragonBookName(n) && exists(n));
+      if (addHit) return addHit;
+      const globHit = globals.find((n) => isDragonBookName(n) && exists(n));
+      if (globHit) return globHit;
+      if (Array.isArray(names) && (!p || isDragonBookName(p))) {
+        const renamedHit = names.includes('龙族Prime') ? '龙族Prime' : names.find((n) => isDragonBookName(n));
+        if (renamedHit) return renamedHit;
+      }
+      return null;
     } catch (_) {
       return null;
     }
@@ -819,6 +838,8 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
 
   function boundPrimaryName() {
     try {
+      const resolved = primaryBook();
+      if (resolved) return resolved;
       const f = api('getCharWorldbookNames');
       const r = f && f('current');
       return (r && r.primary) || '龙族Prime';
@@ -831,7 +852,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     try {
       const f = api('getCharWorldbookNames');
       const r = f && f('current');
-      const pri = (r && r.primary) || '';
+      const pri = primaryBook() || (r && r.primary) || '';
       const add = r && Array.isArray(r.additional) ? r.additional : [];
       return [...new Set(add.map((x) => String(x || '').trim()).filter((x) => x && x !== pri))];
     } catch (_) {
@@ -915,7 +936,71 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     return next;
   };
 
+  async function flushChatSave() {
+    try {
+      const c = W.SillyTavern && typeof W.SillyTavern.getContext === 'function' ? W.SillyTavern.getContext() : null;
+      if (!c) return;
+      if (typeof c.saveMetadata === 'function') await c.saveMetadata();
+      else if (typeof c.saveMetadataDebounced === 'function') c.saveMetadataDebounced();
+      if (typeof c.saveChat === 'function') await c.saveChat();
+      else if (typeof c.saveChatConditional === 'function') await c.saveChatConditional();
+      else if (typeof c.saveChatDebounced === 'function') c.saveChatDebounced();
+    } catch (_) {}
+  }
+
+  async function healClobberedZeroIfNeeded() {
+    if (generating) return false;
+    const rec = openingRecord();
+    if (!rec) return false;
+    const wantCard =
+      rec.开局卡号 || (typeof rec.事件 === 'string' && (rec.事件.match(/【([^】]+)】/) || [])[1]) || '';
+    if (!wantCard || wantCard === '1-0001-01') return false;
+    const M = window.Mvu || W.Mvu;
+    let zeroWrap = null;
+    try {
+      zeroWrap =
+        M && typeof M.getMvuData === 'function'
+          ? M.getMvuData({ type: 'message', message_id: 0 })
+          : api('getVariables')?.({ type: 'message', message_id: 0 });
+    } catch (_) {}
+    const s0 = zeroWrap && zeroWrap.stat_data;
+    if (!s0 || !s0.时空 || !s0.原作指导) return false;
+    const isClobbered =
+      !s0.原作指导.开局卡号 &&
+      String(s0.时空.当前卷 || '1') === '1' &&
+      (!s0.原作指导.游标 || s0.原作指导.游标 === '1-0001-01');
+    if (!isClobbered) return false;
+    try {
+      let restored = rec.开局快照 && rec.开局快照.时空 ? JSON.parse(JSON.stringify(rec.开局快照)) : null;
+      const actHit = R.findActByCard ? R.findActByCard(ACT_INDEX, wantCard) : null;
+      const wantVol = rec.当前卷 || (actHit && actHit.卷) || wantCard.split('-')[0] || '1';
+      const wantBranch =
+        rec.正典分支 || (wantVol.endsWith('A') ? '旧版线' : wantVol === '4B' ? '重启线' : '共享');
+      const cleanDate = (typeof rec.日期 === 'string' && rec.日期.split('（')[0].trim()) || s0.时空.日期;
+      if (!restored) {
+        restored = JSON.parse(JSON.stringify(s0));
+        restored.时空.当前卷 = wantVol;
+        restored.时空.正典分支 = wantBranch;
+        if (cleanDate) restored.时空.日期 = cleanDate;
+        if (rec.地点) restored.时空.地点 = rec.地点;
+        restored.原作指导.开局卡号 = wantCard;
+        restored.原作指导.游标 = wantCard;
+        restored.原作指导.已完结 = false;
+        if (W.DragonVariables && W.DragonVariables.Schema && typeof W.DragonVariables.Schema.parse === 'function') {
+          restored = W.DragonVariables.Schema.parse(restored);
+        }
+      }
+      const nextWrap = Object.assign({}, JSON.parse(JSON.stringify(zeroWrap)), { stat_data: restored });
+      await writeFloorWrapper(0, nextWrap);
+      await flushChatSave();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function inspect(skipTail) {
+    await healClobberedZeroIfNeeded();
     status.book = primaryBook();
     const { stat, story } = latest(skipTail);
     status.plan = R.planWindow(ACT_INDEX, stat, story, settings().n);
@@ -1144,9 +1229,16 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     const before = JSON.parse(JSON.stringify(hit.wrapper.stat_data));
     const draft = JSON.parse(JSON.stringify(before));
     draft.原作指导 = draft.原作指导 && typeof draft.原作指导 === 'object' ? draft.原作指导 : {};
+    draft.时空 = draft.时空 && typeof draft.时空 === 'object' ? draft.时空 : {};
 
+    let needBranchRewrite = false;
     if (!targetActId) {
       draft.原作指导.手动锁幕 = '';
+      const curCard = draft.原作指导.游标 || '';
+      const curVol = curCard.includes('-') ? curCard.split('-')[0] : '';
+      if (curVol && R.VOLUMES.includes(curVol)) {
+        draft.时空.当前卷 = curVol;
+      }
     } else {
       const actObj = R.findAct(ACT_INDEX, targetActId);
       if (!actObj) {
@@ -1154,28 +1246,39 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
         return;
       }
       draft.原作指导.手动锁幕 = actObj.幕ID;
+      draft.时空.当前卷 = actObj.卷;
+      const targetBranch = actObj.卷.endsWith('A') ? '旧版线' : actObj.卷 === '4B' ? '重启线' : '共享';
+      if (targetBranch !== '共享' && draft.时空.正典分支 !== targetBranch) {
+        if (draft.时空.正典分支 && draft.时空.正典分支 !== '共享') needBranchRewrite = true;
+        draft.时空.正典分支 = targetBranch;
+      }
       if (syncDate && actObj.起日) {
         draft.时空.日期 = actObj.起日;
       }
     }
 
     let finalStat = draft;
-    if (W.DragonVariables && typeof W.DragonVariables.修档 === 'function') {
+    if (W.DragonVariables) {
       try {
-        finalStat = W.DragonVariables.修档(before, draft);
+        if (needBranchRewrite && typeof W.DragonVariables.改写历史 === 'function') {
+          finalStat = W.DragonVariables.改写历史(before, draft, `剧情窗口手动跨分支锁幕至 ${targetActId}`);
+        } else if (typeof W.DragonVariables.修档 === 'function') {
+          finalStat = W.DragonVariables.修档(before, draft);
+        }
       } catch (_) {
         finalStat = draft;
       }
     }
     hit.wrapper.stat_data = finalStat;
     await writeFloorWrapper(hit.floor, hit.wrapper);
+    await flushChatSave();
     try {
       if (W.LZBar && typeof W.LZBar.refresh === 'function') W.LZBar.refresh();
     } catch (_) {}
     const syncRes = await sync({ force: true });
     status.note = !targetActId
       ? `已解除手动锁幕，恢复按游标推进。${noteOf(syncRes)}`
-      : `已手动锁幕至「${targetActId}」。${noteOf(syncRes)}`;
+      : `已手动锁幕至「${targetActId}」（第 ${finalStat?.时空?.当前卷 || ''} 卷）。${noteOf(syncRes)}`;
   }
 
   let layerOffL = 0;
