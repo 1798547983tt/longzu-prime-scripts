@@ -1,4 +1,4 @@
-// 龙族远程正文 zod.js 1.0.5
+// 龙族远程正文 zod.js 1.0.6
 import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js';
 /* 龙族Prime · 双轨主题沙盒与零频闪样式编译器（状态栏主题 bar-theme / 正文画卷主题 prose-theme）
  * 同时供 龙族ZOD / 龙族状态栏 / 龙族楼层 / 创意工坊服务端与前端 共用（纯函数 + 可选浏览器注册表挂载）。
@@ -1320,21 +1320,78 @@ for (const [name, ids] of entries(DB.aliases)) {
   const key = clean(name);
   personas.set(key, unique([...(personas.get(key) || []), ...ids]));
 }
+const NON_MERGE_ACTORS = new Set(['三无少女', '王将影武者', '王将替身']);
+const EXTRA_NAME_MAP = {
+  凯撒: '恺撒·加图索',
+  恺撒会长: '恺撒·加图索',
+  凯撒会长: '恺撒·加图索',
+  绘梨衣: '上杉绘梨衣',
+  小怪兽: '上杉绘梨衣',
+  上杉家主: '上杉绘梨衣',
+  诺诺: '陈墨瞳',
+  诺诺师姐: '陈墨瞳',
+  红发师姐: '陈墨瞳',
+  '路鸣泽(堂弟)': '路鸣泽·堂弟',
+  胖堂弟: '路鸣泽·堂弟',
+  堂弟路鸣泽: '路鸣泽·堂弟',
+  魔鬼路鸣泽: '路鸣泽',
+  明非: '路明非',
+  路师兄: '路明非',
+  路主席: '路明非',
+  子航: '楚子航',
+  楚会长: '楚子航',
+  芬格尔师兄: '芬格尔·冯·弗林斯',
+  狗仔师兄: '芬格尔·冯·弗林斯',
+  稚生: '源稚生',
+  源局长: '源稚生',
+  象龟: '源稚生',
+  稚女: '源稚女',
+  琉璃: '源稚女',
+  越师傅: '上杉越',
+  恩曦: '苏恩曦',
+  虾米: '夏弥',
+  夏弥师妹: '夏弥',
+  耶梦加德: '夏弥',
+  雷娜塔: '零',
+  守夜人副校长: '弗拉梅尔',
+  曼因: '曼施坦因',
+  '卡尔·德·曼施坦因': '曼施坦因',
+  老古: '古德里安',
+  富山: '富山雅史',
+  富山教员: '富山雅史',
+  老赫尔佐格: '老赫尔佐格博士',
+  邦达列夫少校: '赫尔佐格',
+  少校邦达列夫: '赫尔佐格',
+  克格勃少校邦达列夫: '赫尔佐格',
+  伊丽莎白: '伊丽莎白·洛朗',
+  洛朗小姐: '伊丽莎白·洛朗',
+  张伯伦: '张伯伦少校',
+  夏洛: '夏洛子爵',
+  甘贝特: '甘贝特侯爵',
+  马耶克: '马耶克勋爵',
+  晓樯: '苏晓樯',
+  淼淼: '柳淼淼',
+  雯雯: '陈雯雯',
+};
+const HONORIFIC_PREFIX_RE = /^(?:克格勃少校|少校|中校|上校|将军|校长|副校长|老院长|大家长|局长|副部长|部长|会长|副会长|导师|教授|专员)(?=.{2,})/u;
+const HONORIFIC_SUFFIX_RE = /(?<=.{2,})(?:少校|中校|上校|少尉|中尉|上尉|将军|教授|导师|教员|老师|师兄|师姐|师妹|师弟|学长|学姐|会长|副会长|大家长|家主|局长|专员|组长|先生|小姐|女士|大人)$/u;
 function resolveName(x) {
   if (!x || typeof x !== 'string') return '';
   const name = stripZw(x).trim();
+  if (!name) return '';
   if (own(DB.cast, name)) return name;
-  if (['邦达列夫', '三无少女', '王将影武者', '王将替身'].includes(name)) return name;
-  const others = {
-    凯撒: '恺撒·加图索',
-    绘梨衣: '上杉绘梨衣',
-    诺诺: '陈墨瞳',
-    '路鸣泽(堂弟)': '路鸣泽·堂弟',
-    魔鬼路鸣泽: '路鸣泽',
-  };
-  if (own(others, name)) return others[name];
+  if (NON_MERGE_ACTORS.has(name)) return name;
+  if (own(EXTRA_NAME_MAP, name)) return EXTRA_NAME_MAP[name];
   const ids = personas.get(clean(name));
-  return ids?.length === 1 ? ids[0] : name;
+  if (ids?.length === 1) return ids[0];
+  const stripped = name.replace(HONORIFIC_PREFIX_RE, '').replace(HONORIFIC_SUFFIX_RE, '').trim();
+  if (stripped && stripped !== name && !NON_MERGE_ACTORS.has(stripped)) {
+    if (own(DB.cast, stripped)) return stripped;
+    if (own(EXTRA_NAME_MAP, stripped)) return EXTRA_NAME_MAP[stripped];
+    const subIds = personas.get(clean(stripped));
+    if (subIds?.length === 1) return subIds[0];
+  }
+  return name;
 }
 const ALIAS = {
   现实主线: '现实|主线|现实世界',
@@ -3013,6 +3070,56 @@ function readField(q, x, prev, path, warn) {
   if (q.type === 'clock') return clock(x) ?? bad();
   return ['string', 'number'].includes(typeof x) ? String(x) : bad();
 }
+function mergeRawActorInput(base, inc) {
+  if (!obj(base)) return { ...inc };
+  if (!obj(inc)) return { ...base };
+  const incOnStage = Boolean(inc.在场) && !Boolean(base.在场);
+  const out = { ...base, ...inc };
+  if (base.在场 || inc.在场) out.在场 = true;
+  if (base.揭晓 || inc.揭晓) out.揭晓 = true;
+  for (const f of ['处境', '位置', '表层姓名', '表层种属', '表层战力', '最后出场', '人格']) {
+    const bv = typeof base[f] === 'string' ? base[f].trim() : '';
+    const iv = typeof inc[f] === 'string' ? inc[f].trim() : '';
+    if (bv && (!iv || (!incOnStage && (f === '处境' || f === '位置')))) out[f] = base[f];
+    else if (iv) out[f] = inc[f];
+  }
+  for (const arrKey of ['血裔', '知情者', '记得的人', '宿命事件', '随身资产']) {
+    if (Array.isArray(base[arrKey]) || Array.isArray(inc[arrKey])) {
+      out[arrKey] = unique([...(Array.isArray(base[arrKey]) ? base[arrKey] : []), ...(Array.isArray(inc[arrKey]) ? inc[arrKey] : [])]);
+    }
+  }
+  for (const dictKey of ['言灵', '秘术与体术', '装备', '契约', '权柄', '生效状态']) {
+    if (obj(base[dictKey]) || obj(inc[dictKey])) {
+      out[dictKey] = { ...(obj(base[dictKey]) ? base[dictKey] : {}), ...(obj(inc[dictKey]) ? inc[dictKey] : {}) };
+    }
+  }
+  if (obj(base.关系) || obj(inc.关系)) {
+    const br = obj(base.关系) ? base.关系 : {};
+    const ir = obj(inc.关系) ? inc.关系 : {};
+    const mr = { ...br, ...ir };
+    for (const nk of ['好感', '信任']) {
+      const bn = numberValue(br[nk]);
+      const inum = numberValue(ir[nk]);
+      if (bn != null && inum != null) mr[nk] = bn !== 0 && inum === 0 ? bn : Math.abs(bn) > Math.abs(inum) ? bn : inum;
+      else if (bn != null) mr[nk] = bn;
+    }
+    if (numberValue(br.羁绊) != null || numberValue(ir.羁绊) != null) {
+      mr.羁绊 = Math.max(numberValue(br.羁绊) || 0, numberValue(ir.羁绊) || 0);
+    }
+    if (br.情意 != null && ir.情意 == null) mr.情意 = br.情意;
+    else if (numberValue(br.情意) != null && numberValue(ir.情意) != null) {
+      mr.情意 = Math.max(numberValue(br.情意), numberValue(ir.情意));
+    }
+    if (Array.isArray(br.关系) || Array.isArray(ir.关系)) {
+      mr.关系 = unique([...(Array.isArray(br.关系) ? br.关系 : []), ...(Array.isArray(ir.关系) ? ir.关系 : [])]);
+    }
+    if (Array.isArray(br.记忆) || Array.isArray(ir.记忆)) {
+      mr.记忆 = unique([...(Array.isArray(br.记忆) ? br.记忆 : []), ...(Array.isArray(ir.记忆) ? ir.记忆 : [])]);
+    }
+    out.关系 = mr;
+  }
+  return out;
+}
 let parseContext = null;
 const schemaTree = zTree(root);
 function prepare(input) {
@@ -3053,23 +3160,31 @@ function prepare(input) {
     }
     if (patchedSlots) input = patchedSlots;
   }
-  // 归档人物可以只写本轮差异重新入场。主键、别名和前一条补丁都共享同一份旧档。
+  // 归档人物可以只写本轮差异重新入场。主键、别名、姓名字段与前一条补丁都共享同一份旧档。
   if (obj(input?.人物)) {
     const people = {};
     for (const [rawK, raw] of entries(input.人物)) {
       if (rawK.startsWith('$')) continue;
       const k = stripZw(rawK).trim();
-      const id = raw?.实例 ? k : resolveName((typeof raw?.原作ID === 'string' && raw.原作ID) || k);
+      const rawNameField = obj(raw) && typeof raw.姓名 === 'string' ? stripZw(raw.姓名).trim() : '';
+      const byKey = resolveName((obj(raw) && typeof raw.原作ID === 'string' && raw.原作ID) || k);
+      const byName = !own(DB.cast, byKey) && rawNameField ? resolveName(rawNameField) : '';
+      const id = raw?.实例 ? k : own(DB.cast, byKey) ? byKey : own(DB.cast, byName) ? byName : byKey;
       if (!safeKey(id)) continue;
-      const saved = prev?.人物?.[id] || prev?.人物归档?.[id] || prev?.人物?.[rawK] || prev?.人物归档?.[rawK];
+      const saved =
+        prev?.人物?.[id] ||
+        prev?.人物归档?.[id] ||
+        prev?.人物?.[k] ||
+        prev?.人物归档?.[k] ||
+        prev?.人物?.[rawK] ||
+        prev?.人物归档?.[rawK];
       if (!obj(raw)) {
         people[id] = raw;
         continue;
       }
-      const base = people[id] || {};
-      people[id] = { ...base, ...raw };
-      if (k !== id && !people[id].表层姓名) people[id].表层姓名 = k;
-      if (saved && prev.人物归档?.[id] && raw.在场) {
+      people[id] = own(people, id) ? mergeRawActorInput(people[id], raw) : { ...raw };
+      if (k !== id && !people[id].表层姓名) people[id].表层姓名 = rawNameField && rawNameField !== id ? rawNameField : k;
+      if (saved && (prev.人物归档?.[id] || prev.人物归档?.[k]) && raw.在场) {
         people[id] = readField(actor, { ...people[id], 归档: false }, saved, '/人物/' + id, (w) => warnings.add(w));
       }
     }
@@ -3157,10 +3272,51 @@ function hydrateActor(s, h, id, isHero = false) {
   h.生死判定 = h.生死 === '沿用' ? (own(s.原作指导.基准.死亡, id) ? '死亡' : '在世') : h.生死;
   h.记录判定 = h.世界记录 === '沿用' ? (id === '楚子航' ? s.原作指导.基准.楚子航记录 : '正常') : h.世界记录;
 }
+function mergeActorInto(dst, src) {
+  if (!dst || !src || dst === src) return dst;
+  const srcOnStage = !!src.在场 && !dst.在场;
+  if (src.在场) dst.在场 = true;
+  if (src.揭晓) dst.揭晓 = true;
+  for (const f of ['处境', '位置', '表层姓名', '表层种属', '表层战力', '最后出场', '人格']) {
+    if ((!dst[f] || (srcOnStage && (f === '处境' || f === '位置'))) && src[f]) dst[f] = src[f];
+  }
+  if (dst.种属 === '人类' && src.种属 && src.种属 !== '人类') dst.种属 = src.种属;
+  if (dst.评级 === '未知' && src.评级 && src.评级 !== '未知') dst.评级 = src.评级;
+  if (dst.生死 === '沿用' && src.生死 && src.生死 !== '沿用') dst.生死 = src.生死;
+  if (dst.世界记录 === '沿用' && src.世界记录 && src.世界记录 !== '沿用') dst.世界记录 = src.世界记录;
+  for (const arrKey of ['血裔', '知情者', '记得的人', '宿命事件', '随身资产']) {
+    if (Array.isArray(src[arrKey]) && src[arrKey].length) {
+      dst[arrKey] = unique([...(dst[arrKey] || []), ...src[arrKey]]);
+    }
+  }
+  for (const dictKey of ['言灵', '秘术与体术', '装备', '契约', '权柄', '生效状态']) {
+    for (const [k, v] of entries(src[dictKey])) dst[dictKey][k] ??= v;
+  }
+  if (dst.关系 && src.关系) {
+    for (const numKey of ['好感', '信任']) {
+      if (dst.关系[numKey] === 0 && src.关系[numKey] !== 0) dst.关系[numKey] = src.关系[numKey];
+      else if (Math.abs(src.关系[numKey]) > Math.abs(dst.关系[numKey])) dst.关系[numKey] = src.关系[numKey];
+    }
+    dst.关系.羁绊 = Math.max(dst.关系.羁绊 || 0, src.关系.羁绊 || 0);
+    if (dst.关系.情意 == null && src.关系.情意 != null) dst.关系.情意 = src.关系.情意;
+    else if (dst.关系.情意 != null && src.关系.情意 != null) dst.关系.情意 = Math.max(dst.关系.情意, src.关系.情意);
+    dst.关系.关系 = unique([...(dst.关系.关系 || []), ...(src.关系.关系 || [])]);
+    dst.关系.记忆 = unique([...(dst.关系.记忆 || []), ...(src.关系.记忆 || [])]);
+  }
+  return dst;
+}
 function mergeIdentities(s) {
+  const defaultSurfaceMap = {
+    诺顿: '老唐',
+    赫尔佐格: s.时空.当前卷 === '0' ? '邦达列夫' : '橘政宗',
+    '芬格尔·冯·弗林斯': '芬格尔',
+    源稚女: '风间琉璃',
+  };
   for (const pool of [s.人物, s.人物归档]) {
     for (const [name, h] of entries(pool)) {
-      const id = resolveName(h.原作ID || name);
+      const byKey = resolveName(h.原作ID || name);
+      const byName = !own(DB.cast, byKey) && h.姓名 ? resolveName(h.姓名) : '';
+      const id = own(DB.cast, byKey) ? byKey : own(DB.cast, byName) ? byName : byName || byKey;
       if (excluded(s, id) || excluded(s, h.姓名) || excluded(s, name)) {
         delete pool[name];
         continue;
@@ -3168,17 +3324,34 @@ function mergeIdentities(s) {
       const key = h.实例 ? name : id;
       if (!safeKey(key)) continue;
       if (key !== name) {
-        if (!h.表层姓名) h.表层姓名 = name;
-        if (!own(pool, key)) pool[key] = h;
-        else s.结算.警告.push(name + ' 与 ' + key + ' 同一身份，保留主档');
+        if (!h.表层姓名) h.表层姓名 = h.姓名 && h.姓名 !== key ? h.姓名 : name;
+        if (!own(pool, key)) {
+          pool[key] = h;
+        } else {
+          mergeActorInto(pool[key], h);
+          s.结算.警告.push(name + ' 与 ' + key + ' 同一身份，已合并至主档');
+        }
         delete pool[name];
       }
-      if (own(DB.cast, id)) h.原作ID = id;
-      if (!h.姓名) h.姓名 = id;
-      if (!h.表层姓名 && own(DB.cast, id))
-        h.表层姓名 =
-          { 诺顿: '老唐', 赫尔佐格: '橘政宗', '芬格尔·冯·弗林斯': '芬格尔', 源稚女: '风间琉璃' }[id] || id;
-      if (h.实例 && id === '王将') h.原作ID = '';
+      const target = pool[key];
+      if (!target) continue;
+      if (own(DB.cast, id)) {
+        target.原作ID = id;
+        if (!target.姓名 || target.姓名 !== id) {
+          if (target.姓名 && target.姓名 !== id && !target.表层姓名) target.表层姓名 = target.姓名;
+          target.姓名 = id;
+        }
+      } else if (!target.姓名) {
+        target.姓名 = id;
+      }
+      if (!target.表层姓名 && own(DB.cast, id)) target.表层姓名 = defaultSurfaceMap[id] || id;
+      if (target.实例 && id === '王将') target.原作ID = '';
+    }
+  }
+  for (const [k, arch] of entries(s.人物归档)) {
+    if (own(s.人物, k)) {
+      mergeActorInto(s.人物[k], arch);
+      delete s.人物归档[k];
     }
   }
 }

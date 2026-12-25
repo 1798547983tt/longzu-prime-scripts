@@ -1,4 +1,4 @@
-// 龙族远程正文 story-window.js 1.0.5
+// 龙族远程正文 story-window.js 1.0.6
 /* 龙族剧情窗口 1.0.0（自动生成，请勿直接手改成品） */
 /* 龙族Prime · 剧情窗口纯函数规则引擎（03 龙族剧情窗口 & 07 龙族天机 共用 · ADR-0010）
  * 零 DOM 依赖，可在 Node 测试与浏览器双端直接运行：
@@ -7,7 +7,7 @@
  *      绝不同时预开 4A（奥丁之渊）或 4B（世界的重启）任何幕与剧情篇章索引；一旦锁定 旧版线 则 3→4A→5A 顺畅贯通，锁定 重启线 则 3→4B 贯通；
  *   3. 四级定锚优先级：原作指导.手动锁幕 → 原作指导.定位(幕ID / 当前篇+幕 / 游标卡号) → 时空.日期 → 最新 AI 回复 <story> → null（不动世界书）；
  *   4. 独立常驻同步计划（不受“自动切幕”开关影响）：
- *      - 分卷人物：卷<V>人物总览 + <姓名>·卷<V>（仅开当前卷）；
+ *      - 分卷人物：卷<V>人物总览（仅开当前卷）+ <姓名>·卷<V>（132 位角色全员开放，每人仅开就近匹配的 1 条，优先小于等于当前卷）；
  *      - 四池世界观：世界观·通用（常开）、世界观·卷<V>·总纲（仅当前卷）、前史/现代/旧版线/重启线按卷与分支严密互斥，且当前所在地命中的地区条目临时升为 constant 蓝灯；
  *      - 叙事核心与金手指：仅开当前激活的 叙事核心·<名称>·* 与 金手指·<名称>·*（含 [mvu_update] 前缀条目），其余全部关闭。
  */
@@ -441,14 +441,71 @@
     };
   }
 
-  // ── 分卷人物与人物总览：仅开当前卷 ──
+  // ── 分卷人物与人物总览：人物总览仅开当前卷；132 位角色绿灯人设全员每人仅开最就近的 1 条（优先本卷，其次小于本卷的最近卷，再次向后最近卷） ──
   const PERSON_OVERVIEW_RE = /^卷(0|1|2|3|4A|5A|4B)人物总览$/u;
-  const PERSON_ENTRY_RE = /·卷(0|1|2|3|4A|5A|4B)$/u;
+  const PERSON_ENTRY_RE = /^(.+)·卷(0|1|2|3|4A|5A|4B)$/u;
+  const VOL_RANK = Object.freeze({ '0': 0, '1': 1, '2': 2, '3': 3, '4A': 4, '4B': 4, '5A': 5 });
+
+  function parsePersonEntry(name) {
+    const s = String(name || '');
+    const ov = s.match(PERSON_OVERVIEW_RE);
+    if (ov) return { kind: 'overview', vol: ov[1], charId: null };
+    const pe = s.match(PERSON_ENTRY_RE);
+    if (pe) return { kind: 'persona', charId: pe[1], vol: pe[2] };
+    return null;
+  }
 
   function personVolOf(name) {
-    const s = String(name || '');
-    const m = s.match(PERSON_OVERVIEW_RE) || s.match(PERSON_ENTRY_RE);
-    return m ? m[1] : null;
+    const p = parsePersonEntry(name);
+    return p ? p.vol : null;
+  }
+
+  function pickNearestPersonVol(availVols, curVol, branchName) {
+    const set = new Set((availVols || []).map(String).filter((x) => VOLUMES.includes(x)));
+    if (!set.size) return null;
+    const v = String(curVol || '');
+    if (set.has(v)) return v;
+    const b = normBranch(v, branchName);
+    const pickRank4 = () => {
+      if (b === '重启线') return set.has('4B') ? '4B' : set.has('4A') ? '4A' : null;
+      return set.has('4A') ? '4A' : set.has('4B') ? '4B' : null;
+    };
+    if (v === '0') {
+      for (const cand of ['1', '2', '3']) if (set.has(cand)) return cand;
+      return pickRank4() || (set.has('5A') ? '5A' : null);
+    }
+    const curRank = VOL_RANK[v];
+    if (curRank == null) return [...set][0] || null;
+    // 1. 优先选小于本卷里距离最近的现代卷（1..curRank-1）
+    for (let r = curRank - 1; r >= 1; r -= 1) {
+      if (r === 4) {
+        const p4 = pickRank4();
+        if (p4) return p4;
+      } else {
+        const kv = String(r);
+        if (set.has(kv)) return kv;
+      }
+    }
+    // 2. 若在卷 1/2 提前接触现代主干卷（2..3）角色，优先取现代卷而非 1945/1991/2002 前史卷 0（与 龙族ZOD profile() 完全一致）
+    for (let r = curRank + 1; r <= 3; r += 1) {
+      const kv = String(r);
+      if (set.has(kv)) return kv;
+    }
+    // 3. 回退小于本卷的前史卷 0（如梅涅克·卡塞尔、路山彦、楚天骄等）
+    if (set.has('0')) return '0';
+    // 4. 向后取距离最近的未来卷（如在卷 1~3 提前去找卷 4/5 才首次登场的角色）
+    for (let r = curRank; r <= 5; r += 1) {
+      if (r === 4) {
+        const p4 = pickRank4();
+        if (p4) return p4;
+      } else if (r === 5) {
+        if (set.has('5A')) return '5A';
+      } else {
+        const kv = String(r);
+        if (set.has(kv)) return kv;
+      }
+    }
+    return [...set][0] || null;
   }
 
   function effectiveVol(stat, plan) {
@@ -458,15 +515,28 @@
     return null;
   }
 
-  function personPlan(entries, vol) {
+  function personPlan(entries, vol, branchName) {
     const 改动 = [];
     let 开着 = 0;
     const v = String(vol || '');
     if (!VOLUMES.includes(v)) return { 改动, 开着 };
-    for (const e of entries || []) {
-      const pv = personVolOf(e && e.name);
-      if (!pv) continue;
-      const on = pv === v;
+    const list = Array.isArray(entries) ? entries : [];
+    const availByChar = new Map();
+    for (const e of list) {
+      const info = parsePersonEntry(e && (e.name ?? e.comment));
+      if (!info || info.kind !== 'persona') continue;
+      if (!availByChar.has(info.charId)) availByChar.set(info.charId, []);
+      availByChar.get(info.charId).push(info.vol);
+    }
+    const chosenVolByChar = new Map();
+    for (const [cid, vols] of availByChar.entries()) {
+      chosenVolByChar.set(cid, pickNearestPersonVol(vols, v, branchName));
+    }
+    for (const e of list) {
+      const nm = e && (e.name ?? e.comment);
+      const info = parsePersonEntry(nm);
+      if (!info) continue;
+      const on = info.kind === 'overview' ? info.vol === v : chosenVolByChar.get(info.charId) === info.vol;
       if (on) 开着 += 1;
       if (Boolean(e.enabled) !== on) 改动.push({ uid: e.uid, name: e.name, enabled: on });
     }
@@ -669,7 +739,9 @@
     indexEntries,
     planWindow,
     windowPlan,
+    parsePersonEntry,
     personVolOf,
+    pickNearestPersonVol,
     effectiveVol,
     personPlan,
     extractPlaceContext,
@@ -1017,7 +1089,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
     }
     const entries = await need('getWorldbook')(status.book);
     status.wp = status.plan ? R.windowPlan(ACT_INDEX, entries, status.plan) : null;
-    status.people = vol ? { 卷: vol, ...R.personPlan(entries, vol) } : null;
+    status.people = vol ? { 卷: vol, ...R.personPlan(entries, vol, branchName) } : null;
     const place = R.extractPlaceContext(stat);
     status.world = vol ? { 卷: vol, 分支: branchName, 地点: place, ...R.worldPlan(entries, vol, branchName, place) } : null;
     const rec = openingRecord();
@@ -1495,7 +1567,7 @@ const ACT_INDEX = {"卷":[{"名":"0","标题":"龙族前史","幕":[{"幕ID":"0/
         el('div', {
           class: 'src',
           text: [
-            status.people ? `卷${status.people.卷}人设开启 ${status.people.开着} 条` : '人设未同步',
+            status.people ? `卷${status.people.卷}就近人设开启 ${status.people.开着} 条` : '人设未同步',
             status.world
               ? `世界观开启 ${status.world.开着} 条${status.world.常驻.length ? `（所在地蓝灯：${status.world.常驻.map((x) => x.split('·').pop()).join('、')}）` : ''}`
               : '',

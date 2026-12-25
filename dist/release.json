@@ -3,7 +3,7 @@
   "repo": "1798547983tt/longzu-prime-scripts",
   "branch": "main",
   "major": 1,
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cdns": [
     "https://testingcf.jsdelivr.net/gh/",
     "https://cdn.jsdelivr.net/gh/",
@@ -18,7 +18,7 @@
   "wait": 4000,
   "headWait": 15000,
   "loaderTemplate": "// 龙族Prime 远程脚本加载器。卡里只放这一小段外壳，脚本正文放在 GitHub 仓库 dist/ 下，经 jsDelivr / GitHub Raw 下载后在本 iframe 内以 ES 模块运行。\n// 卡里写死保底版本；同一大版本出了修 bug 的小版本，刷新页面自动生效，无需重导角色卡。\n// 正文自行负责清理（pagehide）。本段由 变量系统/源码/远程/远程.py 生成，请勿手工修改。\nconst LZ_REMOTE = \"__LZ_REMOTE_CFG__\";\nconst LZ_REMOTE_RESOLVER = \"__LZ_RESOLVER__\";\n\nawait (async (cfg) => {\n  const W = window.parent || window;\n  const R = W.__LZ_REMOTE_V1__ || (W.__LZ_REMOTE_V1__ = new W.Function(LZ_REMOTE_RESOLVER)());\n  const ver = await R.version(cfg);\n  const head = '// 龙族远程正文 ' + cfg.file + ' ' + ver + '\\n';\n  const tail = '\\n// 龙族远程正文结束\\n';\n\n  async function getText(url) {\n    const ac = new AbortController();\n    const t = setTimeout(() => ac.abort(), cfg.headWait || 15000);\n    let r;\n    try {\n      r = await fetch(url, { signal: ac.signal });\n    } finally {\n      clearTimeout(t);\n    }\n    if (!r.ok) throw new Error('HTTP ' + r.status);\n    const text = await r.text();\n    if (!text.startsWith(head) || !text.endsWith(tail)) throw new Error('内容不完整或首尾校验标记不符');\n    return text;\n  }\n\n  const baseCdns = Array.isArray(cfg.cdns) ? cfg.cdns : [];\n  const urls = baseCdns.map((cdn) => cdn + cfg.repo + '@' + ver + '/dist/' + cfg.file);\n  if (baseCdns.some((c) => String(c).includes('jsdelivr.net'))) {\n    urls.push('https://raw.githubusercontent.com/' + cfg.repo + '/' + ver + '/dist/' + cfg.file);\n  }\n\n  const errors = [];\n  for (const url of urls) {\n    let text;\n    try {\n      text = await getText(url);\n    } catch (e) {\n      errors.push(url.replace(/^https?:\\/\\//, '').split('/')[0] + '：' + (e && e.name === 'AbortError' ? '超时' : (e && e.message) || e));\n      continue;\n    }\n    const blob = URL.createObjectURL(new Blob([text, '//# sourceURL=' + url + '\\n'], { type: 'text/javascript' }));\n    try {\n      await import(blob);\n    } finally {\n      URL.revokeObjectURL(blob);\n    }\n    R.note(cfg.name, { version: ver, url, at: Date.now() });\n    console.info('[龙族远程] ' + cfg.name + ' ' + ver + ' ← ' + url);\n    return;\n  }\n  R.note(cfg.name, { version: ver, error: errors.join('；'), at: Date.now() });\n  const msg = '龙族Prime 脚本「' + cfg.name + '」远程下载失败（' + ver + '）：' + errors.join('；');\n  console.error('[龙族远程] ' + msg);\n  if (R.shouldToast() && typeof toastr !== 'undefined') {\n    toastr.error('龙族Prime 部分远程脚本下载失败（CDN 连接异常）。请检查网络后刷新页面；详情见浏览器控制台。', '龙族Prime', { timeOut: 12000 });\n  }\n  throw new Error(msg);\n})(LZ_REMOTE);\n",
-  "resolverCode": "// 龙族Prime 远程脚本·版本解析器（主窗口单例 window.__LZ_REMOTE_V1__，所有远程脚本共用）。\n// 卡内加载器通过 new window.parent.Function(这段)() 在主窗口建出，避免切聊天拆卸 iframe 导致 Promise 悬空。\n// 版本规则：\n//   - 卡内写死保底版本 min（合卡那一刻的版本，GitHub tag 永久保留）；\n//   - 默认分支 channels.json 记录各大版本最新小版本（如 {\"1\": \"1.0.0\", \"latest\": \"1.0.0\"}）；\n//   - 本页首次解析版本时：若 localStorage 记过同大版本则立即零等待返回，同时后台刷新渠道供下次生效；未记过则并发询问全部渠道镜像（最多等 wait 毫秒）；\n//   - 永远不低于 min；同一页面内所有脚本共享同一份 memo 版本，绝不会出现一半新一半旧。\nconst memo = new Map();\nconst loaded = Object.create(null);\nlet lastToast = 0;\n\nconst isSemver = (v) => typeof v === 'string' && /^\\d+\\.\\d+\\.\\d+$/.test(v);\nconst valid = (v, major, allowCross = false) =>\n  isSemver(v) && (allowCross || major === 'auto' || Number(v.split('.')[0]) === Number(major));\nconst cmp = (a, b) => {\n  const x = a.split('.').map(Number);\n  const y = b.split('.').map(Number);\n  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];\n};\nconst atLeast = (min, v) => (v && cmp(v, min) > 0 ? v : min);\nconst store = (() => {\n  try {\n    return window.localStorage;\n  } catch (_) {\n    return null;\n  }\n})();\nconst read = (k) => {\n  try {\n    return store ? store.getItem(k) : null;\n  } catch (_) {\n    return null;\n  }\n};\nconst write = (k, v) => {\n  try {\n    if (store) store.setItem(k, v);\n  } catch (_) {\n    /* 隐私模式或存储满时跳过 */\n  }\n};\n\nasync function fetchJson(url, ms) {\n  const ac = new AbortController();\n  const t = setTimeout(() => ac.abort(), ms);\n  try {\n    const r = await fetch(url, { cache: 'no-cache', signal: ac.signal });\n    if (!r.ok) throw new Error('HTTP ' + r.status);\n    return await r.json();\n  } finally {\n    clearTimeout(t);\n  }\n}\n\nfunction ask(cfg) {\n  const wait = cfg.wait || 4000;\n  const list = Array.isArray(cfg.channels) ? cfg.channels : [];\n  return new Promise((resolve) => {\n    let best = null;\n    let left = list.length;\n    let grace = null;\n    let over = false;\n    const done = () => {\n      if (over) return;\n      over = true;\n      clearTimeout(hard);\n      clearTimeout(grace);\n      resolve(best);\n    };\n    const hard = setTimeout(done, wait);\n    if (!left) done();\n    for (const url of list) {\n      fetchJson(url, wait)\n        .then((j) => {\n          if (!j || typeof j !== 'object') return;\n          const autoMap = j.auto && typeof j.auto === 'object' ? j.auto : null;\n          let v = null;\n          let allowCross = false;\n          if (cfg.major === 'auto') {\n            v = j.latest;\n            allowCross = true;\n          } else if (autoMap && isSemver(autoMap[String(cfg.major)])) {\n            v = autoMap[String(cfg.major)];\n            allowCross = Number(v.split('.')[0]) >= Number(cfg.major);\n          } else {\n            v = j[String(cfg.major)];\n          }\n          if (!valid(v, cfg.major, allowCross)) return;\n          best = best && cmp(best, v) >= 0 ? best : v;\n          if (!grace) grace = setTimeout(done, 300);\n        })\n        .catch(() => {})\n        .finally(() => {\n          left -= 1;\n          if (!left) done();\n        });\n    }\n  });\n}\n\nfunction pick(cfg) {\n  const key = cfg.repo + '@' + cfg.major;\n  if (memo.has(key)) return memo.get(key);\n  const lsKey = 'lz-remote:' + key;\n  const saved = read(lsKey);\n  const fresh = ask(cfg).then((v) => {\n    if (v) write(lsKey, v);\n    return v;\n  });\n  const okSaved = isSemver(saved) && (cfg.major === 'auto' || Number(saved.split('.')[0]) >= Number(cfg.major));\n  const p = okSaved ? Promise.resolve(saved) : fresh;\n  memo.set(key, p);\n  return p;\n}\n\nreturn {\n  async version(cfg) {\n    return atLeast(cfg.min, await pick(cfg));\n  },\n  note(name, info) {\n    loaded[name] = info;\n  },\n  shouldToast() {\n    const now = Date.now();\n    if (now - lastToast < 15000) return false;\n    lastToast = now;\n    return true;\n  },\n  loaded,\n};\n",
+  "resolverCode": "// 龙族Prime 远程脚本·版本解析器（主窗口单例 window.__LZ_REMOTE_V1__，所有远程脚本共用）。\n// 卡内加载器通过 new window.parent.Function(这段)() 在主窗口建出，避免切聊天拆卸 iframe 导致 Promise 悬空。\n// 版本规则：\n//   - 卡内写死保底版本 min（合卡那一刻的版本，GitHub tag 永久保留）；\n//   - 默认分支 channels.json 记录各大版本最新小版本（如 {\"1\": \"1.0.0\", \"latest\": \"1.0.0\"}）；\n//   - 本页首次解析版本时：若 localStorage 记过同大版本则立即零等待返回，同时后台刷新渠道供下次生效；未记过则并发询问全部渠道镜像（最多等 wait 毫秒）；\n//   - 永远不低于 min；同一页面内所有脚本共享同一份 memo 版本，绝不会出现一半新一半旧。\nconst memo = new Map();\nconst loaded = Object.create(null);\nlet lastToast = 0;\n\nconst isSemver = (v) => typeof v === 'string' && /^\\d+\\.\\d+\\.\\d+$/.test(v);\nconst valid = (v, major, allowCross = false) =>\n  isSemver(v) && (allowCross || major === 'auto' || Number(v.split('.')[0]) === Number(major));\nconst cmp = (a, b) => {\n  const x = a.split('.').map(Number);\n  const y = b.split('.').map(Number);\n  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];\n};\nconst atLeast = (min, v) => (v && cmp(v, min) > 0 ? v : min);\nconst store = (() => {\n  try {\n    return window.localStorage;\n  } catch (_) {\n    return null;\n  }\n})();\nconst read = (k) => {\n  try {\n    return store ? store.getItem(k) : null;\n  } catch (_) {\n    return null;\n  }\n};\nconst write = (k, v) => {\n  try {\n    if (store) store.setItem(k, v);\n  } catch (_) {\n    /* 隐私模式或存储满时跳过 */\n  }\n};\n\nasync function fetchJson(url, ms) {\n  const ac = new AbortController();\n  const t = setTimeout(() => ac.abort(), ms);\n  try {\n    const r = await fetch(url, { cache: 'no-cache', signal: ac.signal });\n    if (!r.ok) throw new Error('HTTP ' + r.status);\n    return await r.json();\n  } finally {\n    clearTimeout(t);\n  }\n}\n\nfunction ask(cfg) {\n  const wait = cfg.wait || 4000;\n  const list = Array.isArray(cfg.channels) ? cfg.channels : [];\n  return new Promise((resolve) => {\n    let best = null;\n    let left = list.length;\n    let grace = null;\n    let over = false;\n    const done = () => {\n      if (over) return;\n      over = true;\n      clearTimeout(hard);\n      clearTimeout(grace);\n      resolve(best);\n    };\n    const hard = setTimeout(done, wait);\n    if (!left) done();\n    for (const url of list) {\n      fetchJson(url, wait)\n        .then((j) => {\n          if (!j || typeof j !== 'object') return;\n          const autoMap = j.auto && typeof j.auto === 'object' ? j.auto : null;\n          let v = null;\n          let allowCross = false;\n          if (cfg.major === 'auto') {\n            v = j.latest;\n            allowCross = true;\n          } else if (autoMap && isSemver(autoMap[String(cfg.major)])) {\n            v = autoMap[String(cfg.major)];\n            allowCross = Number(v.split('.')[0]) >= Number(cfg.major);\n          } else {\n            v = j[String(cfg.major)];\n          }\n          if (!valid(v, cfg.major, allowCross)) return;\n          best = best && cmp(best, v) >= 0 ? best : v;\n          if (!grace) grace = setTimeout(done, 300);\n        })\n        .catch(() => {})\n        .finally(() => {\n          left -= 1;\n          if (!left) done();\n        });\n    }\n  });\n}\n\nfunction pick(cfg) {\n  const key = cfg.repo + '@' + cfg.major;\n  if (memo.has(key)) return memo.get(key);\n  const lsKey = 'lz-remote:' + key;\n  const saved = read(lsKey);\n  const fresh = ask(cfg).then((v) => {\n    if (v) write(lsKey, v);\n    return v;\n  });\n  const okSaved = isSemver(saved) && (cfg.major === 'auto' || Number(saved.split('.')[0]) >= Number(cfg.major));\n  const p = okSaved ? Promise.resolve(saved) : fresh;\n  memo.set(key, p);\n  return p;\n}\n\nreturn {\n  async version(cfg) {\n    return atLeast(cfg.min, await pick(cfg));\n  },\n  remember(repo, major, ver) {\n    if (!repo || major == null || !valid(ver, major, major === 'auto')) return;\n    const key = repo + '@' + major;\n    write('lz-remote:' + key, ver);\n    memo.set(key, Promise.resolve(ver));\n  },\n  note(name, info) {\n    loaded[name] = info;\n  },\n  shouldToast() {\n    const now = Date.now();\n    if (now - lastToast < 15000) return false;\n    lastToast = now;\n    return true;\n  },\n  loaded,\n};\n",
   "scripts": [
     {
       "name": "龙族楼层",
@@ -43,8 +43,8 @@
         "排除渲染结束标签": "",
         "显示核心审查": false
       },
-      "stubH53": "1f5b78504a8c44",
-      "contentH53": "0a2c20397da986"
+      "stubH53": "1213eb9547a338",
+      "contentH53": "0b05dcb55307b7"
     },
     {
       "name": "龙族ZOD",
@@ -59,8 +59,8 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "1b97a590298b1d",
-      "contentH53": "0fccf51a1d696b"
+      "stubH53": "18f8b03991bc32",
+      "contentH53": "193668c33828b8"
     },
     {
       "name": "龙族剧情窗口",
@@ -84,8 +84,8 @@
         "剧情窗口后几幕": 4,
         "窗口移动时提示": false
       },
-      "stubH53": "00c74c30426e13",
-      "contentH53": "098c19dc37e065"
+      "stubH53": "181022179bdfb7",
+      "contentH53": "19de8da6221a66"
     },
     {
       "name": "龙族开局",
@@ -113,8 +113,8 @@
         ]
       },
       "data": {},
-      "stubH53": "0115f9dd9bfec9",
-      "contentH53": "1d7c8a2ab2f14b"
+      "stubH53": "1270718cc6b9ab",
+      "contentH53": "07ec8b45ae1088"
     },
     {
       "name": "龙族创意工坊",
@@ -134,7 +134,7 @@
         ]
       },
       "data": {},
-      "stubH53": "1c3a67b9662379",
+      "stubH53": "03dacd3b85518c",
       "contentH53": "02a006354f57fe"
     },
     {
@@ -150,8 +150,8 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "1e9807f92f1935",
-      "contentH53": "07a34768818d6b"
+      "stubH53": "14df29552247d6",
+      "contentH53": "113ac9383b9698"
     },
     {
       "name": "龙族天机",
@@ -171,8 +171,8 @@
         ]
       },
       "data": {},
-      "stubH53": "1596cab38f3fc2",
-      "contentH53": "1d75de92107aa9"
+      "stubH53": "1e5e872c738293",
+      "contentH53": "045fb7f8b3688d"
     },
     {
       "name": "龙族核心·前尘回响",
@@ -187,7 +187,7 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "11f38500a7cf35",
+      "stubH53": "0b92922a251191",
       "contentH53": "0895891a32a04f"
     },
     {
@@ -203,7 +203,7 @@
         "buttons": []
       },
       "data": {},
-      "stubH53": "1075ede5253a60",
+      "stubH53": "18d22c34669746",
       "contentH53": "0eb2d66a9b1452"
     }
   ],
@@ -262,16 +262,16 @@
   ],
   "book": {
     "名": "龙族Prime",
-    "书版本": "5d52c5a5f4a0",
-    "标签": "1.0.5",
+    "书版本": "c91fa8c82fa0",
+    "标签": "1.0.6",
     "条数": 536,
-    "字节": 6754422
+    "字节": 6754323
   },
   "openingMedia": {
     "ready": true,
     "repo": "1798547983tt/longzu-prime-scripts",
     "branch": "main",
-    "ref": "1.0.5",
+    "ref": "1.0.6",
     "prefix": "opening/videos/",
     "totalBytes": 12264989,
     "videos": [
@@ -350,6 +350,7 @@
     ]
   },
   "notes": [
+    "1.0.6 人设跨卷联动·热更与人物去重修复版：主世界书 132 位角色绿灯人设改为全员常开且每人严格按就近卷匹配开启唯一 1 条（优先本卷，其次小于本卷的最近卷，再次向后最近卷，7 条人物总览仍仅开当前卷），跨卷存活旧友与提前造访未来角色均可自动触发人设；根治热更新读取局部正则误传 name:\"current\" 导致重复重写及脚本热重载后卡在“正在同步角色局部正则…”的问题，补齐 iframe 失活自动接管解锁与主窗口版本解析器内存缓存即时刷新；修复邦达列夫别名被排除在归并之外导致同一人物拆出双档、无损合并旧存档重复人物档案与头衔/姓名变体，并保护“老赫尔佐格博士”不被防剧透遮罩误替换成“老邦达列夫博士”。",
     "1.0.5 综合修复与体验升级版：修复非第1卷开局写入第0楼被重置回第1卷、落笔漏切131条剧情幕与未即时刷盘问题，新增第0楼旧存档自动自愈与重命名/附加/全局世界书挂载兼容；修复手动跨卷锁幕不切当前卷、NPC面板串显主角气运与死劫标签、零宽隐形字符导致词条无法化解、MVU内部$internal字段误报警；在100%保持原厂战力数值不变的前提下补齐317分卷档案T3编译、全角色血统/暴血/原著言灵/六项训练差异化水合与状态栏原作档案展示，修正普通人类与特殊生命种属识别；状态栏新增本地上传头像（支持仅换头像保留立绘）并修复手机端名册竖排挤压；修复热更新同步局部正则后重载卡死提示、开局封面按钮裁切与重复入口、创意工坊体检对龙族ZOD的命名误报。",
     "1.0.4 移动端弹窗与界面修复版：全卡固定弹窗与全屏舞台（热更新中心、开局建档舞台、秘档库/系统设置/确认框、天机星盘、剧情窗口、创意工坊）全面接入浏览器 Top Layer 顶层挂载与 visualViewport 视口自校准，彻底解决 SNOWLINE 等含 transform/遮罩的手机酒馆主题下弹窗飞顶裁切、无法点击更新与顶栏上移问题，并补齐刘海/灵动岛安全区；修复开局封面辅助栏按钮边框溢出，改为宽敞双列六格并新增类脑「Discord更新页」直达按钮。",
     "1.0.3 换肤与变量规则强化版：修复常规角色默认揭晓=false 在状态栏被存为 public: 头像键导致正文（如路明非·槎客渡星）不跟随换肤的问题，同时打通 npc:/public: 历史键兼容与跨窗口即时广播；对标斗罗全面扩写《变量更新规则》与 11 项逐模块强制核对《变量输出格式》，并在《变量展示》暴露已建档离场人物、训练模式与上轮校验提醒，大幅提升日常互动、自由间期与主线推进的变量更新积极度与准确度。",

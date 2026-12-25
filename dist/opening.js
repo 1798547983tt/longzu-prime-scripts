@@ -1,6 +1,6 @@
-// 龙族远程正文 opening.js 1.0.5
+// 龙族远程正文 opening.js 1.0.6
 // 龙族开局 1.0.0 · 由 变量系统/源码/构建开局.cjs 自动生成，外观单源取自 样稿/开局样稿.html（ADR 0007）。
-const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.5","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.5"};
+const LZ_REMOTE_CFG = {"repo":"1798547983tt/longzu-prime-scripts","mediaRepo":"1798547983tt/longzu-prime-scripts","branch":"main","major":1,"version":"1.0.6","cdns":["https://testingcf.jsdelivr.net/gh/","https://cdn.jsdelivr.net/gh/","https://fastly.jsdelivr.net/gh/"],"wait":4000,"headWait":15000,"min":"1.0.6"};
 /* 龙族Prime 世界书：远程分片安装与无损增量合并引擎（ADR-0010）
  * 轻量卡不内嵌庞大 character_book（仅保留 extensions.world = "龙族Prime"），由开局页或状态栏热更新面板从 jsDelivr 拉取分片，
  * 按 SillyTavern 原生三步写入：convertCharacterBook → saveWorldInfo(名, 数据, true) → updateWorldInfoList。
@@ -914,12 +914,36 @@ async function prefetchOpeningVideosFallback(W, om, cdns, onProgress) {
 function createHotUpdater(deps) {
   const { W, cfg } = deps;
   const D = W.document;
+  const ownFrameWin = typeof window !== 'undefined' ? window : null;
   if (!W[HOT_CACHE_KEY] || typeof W[HOT_CACHE_KEY] !== 'object') {
-    W[HOT_CACHE_KEY] = { res: null, at: 0, progressText: '', lastNotice: '', busyAt: 0, pendingFinish: null };
+    W[HOT_CACHE_KEY] = {
+      res: null,
+      at: 0,
+      progressText: '',
+      lastNotice: '',
+      busyAt: 0,
+      busyWin: null,
+      ownerUnloaded: false,
+      pendingFinish: null,
+    };
   }
   const HEAD_WAIT = (cfg && cfg.headWait) || 15000;
   const api = (name) => (typeof deps.api === 'function' ? deps.api(name) : null);
   const ctx = () => (typeof deps.ctx === 'function' ? deps.ctx() : null);
+
+  function isBusyOwnerDead(s) {
+    if (!s) return false;
+    if (s.ownerUnloaded) return true;
+    const bw = s.busyWin;
+    if (!bw || bw === W) return false;
+    try {
+      if (bw.closed) return true;
+      if ('frameElement' in bw && (!bw.frameElement || !bw.frameElement.isConnected)) return true;
+    } catch (_) {
+      return true;
+    }
+    return false;
+  }
 
   function withTimeout(promise, ms, label) {
     if (!promise || typeof promise.then !== 'function') return Promise.resolve(promise);
@@ -1188,14 +1212,43 @@ function createHotUpdater(deps) {
   function syncRemoteResolverCache(ver, repoName) {
     if (!isValidSemver(ver) || !cfg || cfg.major == null) return;
     if (cfg.major !== 'auto' && Number(ver.split('.')[0]) !== Number(cfg.major)) return;
+    const targetRepo = repoName || cfg.repo;
     try {
-      if (!W.localStorage) return;
-      const k = `lz-remote:${repoName || cfg.repo}@${cfg.major}`;
-      const prev = W.localStorage.getItem(k);
-      if (!isValidSemver(prev) || semverCmp(ver, prev) > 0) {
-        W.localStorage.setItem(k, ver);
+      if (W.localStorage) {
+        const k = `lz-remote:${targetRepo}@${cfg.major}`;
+        const prev = W.localStorage.getItem(k);
+        if (!isValidSemver(prev) || semverCmp(ver, prev) > 0) {
+          W.localStorage.setItem(k, ver);
+        }
       }
     } catch (_) {}
+    try {
+      const resolver = W.__LZ_REMOTE_V1__;
+      if (resolver && typeof resolver.remember === 'function') {
+        resolver.remember(targetRepo, cfg.major, ver);
+      }
+    } catch (_) {}
+  }
+
+  function readCharacterRegexes() {
+    const getRegexes = api('getTavernRegexes');
+    const id = charIdentity();
+    const rawExt = id.ch && id.ch.data && id.ch.data.extensions && id.ch.data.extensions.regex_scripts;
+    if (getRegexes) {
+      for (const opt of [{ type: 'character' }, { scope: 'character' }]) {
+        try {
+          const r = getRegexes(opt);
+          if (!Array.isArray(r)) continue;
+          const hasScopeTag = r.some((x) => x && typeof x.scope === 'string');
+          const filtered = hasScopeTag ? r.filter((x) => x && x.scope === 'character') : r;
+          if (filtered.length > 0) return filtered;
+          if (opt.type === 'character') {
+            return Array.isArray(rawExt) && rawExt.length > 0 ? rawExt : filtered;
+          }
+        } catch (_) {}
+      }
+    }
+    return Array.isArray(rawExt) ? rawExt : [];
   }
 
   async function fetchLatestRelease(localVer) {
@@ -1214,25 +1267,10 @@ function createHotUpdater(deps) {
 
   async function gatherLocalState() {
     const getScripts = api('getScriptTrees');
-    const getRegexes = api('getTavernRegexes');
     const getBooks = api('getWorldbookNames');
     const getCharBooks = api('getCharWorldbookNames');
     const scripts = getScripts ? getScripts({ type: 'character' }) || [] : [];
-    const regexes = (() => {
-      if (!getRegexes) return [];
-      for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }, { scope: 'character' }]) {
-        try {
-          const r = getRegexes(opt);
-          if (Array.isArray(r) && (r.length > 0 || opt.scope === 'character')) return r;
-        } catch (_) {}
-      }
-      try {
-        const r = getRegexes({ type: 'character' });
-        return Array.isArray(r) ? r : [];
-      } catch (_) {
-        return [];
-      }
-    })();
+    const regexes = readCharacterRegexes();
     const bookNames = getBooks ? getBooks() || [] : [];
     const cb = getCharBooks ? getCharBooks('current') || {} : {};
     const getGlobBooks = api('getGlobalWorldbookNames');
@@ -1474,18 +1512,69 @@ function createHotUpdater(deps) {
     return failures;
   }
 
-  /** 一键执行整卡原地原子热更新（脚本树置于最后一步写入，防止宿主重载 iframe 中断后续正则/世界书同步） */
+  function recoverIfStaleBusy() {
+    const shared = W[HOT_CACHE_KEY];
+    if (!shared) return false;
+    const dead = isBusyOwnerDead(shared);
+    const expired = W[HOT_BUSY] && Date.now() - Number(shared.busyAt || 0) > 15000;
+    if (shared.pendingFinish && (!W[HOT_BUSY] || dead || expired)) {
+      const pf = shared.pendingFinish;
+      shared.pendingFinish = null;
+      shared.progressText = '';
+      shared.busyAt = 0;
+      shared.busyWin = null;
+      shared.ownerUnloaded = false;
+      W[HOT_BUSY] = false;
+      shared.res = null;
+      shared.at = 0;
+      shared.lastNotice = `${pf.notice || `已同步至 v${pf.version}`}（脚本已热重载生效）`;
+      emitChanged();
+      W.setTimeout(() => { check(true).catch(() => {}); }, 60);
+      return true;
+    }
+    if (W[HOT_BUSY] && (dead || expired)) {
+      shared.pendingFinish = null;
+      shared.progressText = '';
+      shared.busyAt = 0;
+      shared.busyWin = null;
+      shared.ownerUnloaded = false;
+      W[HOT_BUSY] = false;
+      shared.res = null;
+      shared.at = 0;
+      shared.lastNotice = dead
+        ? '热更新已触发脚本重载生效，正在复检最新状态…'
+        : '热更新等待响应超时，已自动释放状态锁并重新核验…';
+      emitChanged();
+      W.setTimeout(() => { check(true).catch(() => {}); }, 60);
+      return true;
+    }
+    return false;
+  }
+
+  /** 一键执行整卡原地原子热更新（局部正则与脚本树统一置于世界书与版本印记之后写入，配合 iframe pagehide 失活接管彻底杜绝卡死） */
   async function apply(onProgress = () => {}, opts = {}) {
     if (deps.generating && deps.generating()) throw new Error('AI 正在生成回复，请等待本轮结束后再执行热更新。');
     const shared = W[HOT_CACHE_KEY];
     if (W[HOT_BUSY]) {
       const age = Date.now() - Number(shared.busyAt || 0);
-      if (age < 20000) throw new Error('热更新正在执行中，请勿重复点击。');
+      if (!isBusyOwnerDead(shared) && age < 15000) throw new Error('热更新正在执行中，请勿重复点击。');
       W[HOT_BUSY] = false;
     }
     W[HOT_BUSY] = true;
     shared.busyAt = Date.now();
+    shared.busyWin = ownFrameWin;
+    shared.ownerUnloaded = false;
     shared.pendingFinish = null;
+    const onOwnerUnload = () => {
+      if (shared.busyWin === ownFrameWin && W[HOT_BUSY]) {
+        shared.ownerUnloaded = true;
+      }
+    };
+    try {
+      if (ownFrameWin && ownFrameWin !== W && typeof ownFrameWin.addEventListener === 'function') {
+        ownFrameWin.addEventListener('pagehide', onOwnerUnload, { once: true });
+      }
+    } catch (_) {}
     const reportProg = (msg) => {
       shared.progressText = String(msg || '');
       shared.busyAt = Date.now();
@@ -1526,93 +1615,10 @@ function createHotUpdater(deps) {
         }
       }
 
-      // 2. 立即更新远程加载器版本缓存
+      // 2. 立即更新远程加载器版本缓存（含 localStorage 与 W.__LZ_REMOTE_V1__ 内存缓存）
       syncRemoteResolverCache(rel.version, rel.repo || cfg.repo);
 
-      // 3. 同步角色局部正则（已一致时零写盘直通；有差异时带超时保护写入，保留玩家与创意工坊附加正则）
-      const updRegex = api('updateTavernRegexesWith');
-      const repRegex = api('replaceTavernRegexes');
-      const getRegex = api('getTavernRegexes');
-      if ((updRegex || repRegex) && Array.isArray(rel.regexes) && rel.regexes.length) {
-        const readCharRegs = () => {
-          if (!getRegex) return null;
-          for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }, { scope: 'character' }]) {
-            try {
-              const r = getRegex(opt);
-              if (Array.isArray(r) && (r.length > 0 || opt.scope === 'character')) return r;
-            } catch (_) {}
-          }
-          return null;
-        };
-        const verifyRegsSynced = (regs) => {
-          if (!Array.isArray(regs)) return false;
-          for (const want of rel.regexes) {
-            const got = regs.find((r) => r && (r.id === want.id || (r.script_name || r.scriptName) === want.scriptName));
-            const gotFind = got ? normLf(got.find_regex ?? got.findRegex ?? '') : null;
-            const gotRep = got ? normLf(got.replace_string ?? got.replaceString ?? '') : null;
-            if (!got || gotFind !== normLf(want.findRegex ?? '') || gotRep !== normLf(want.replaceString ?? '')) return false;
-          }
-          return true;
-        };
-        const initialRegs = readCharRegs() || local.regexes;
-        if (!Array.isArray(initialRegs) || !verifyRegsSynced(initialRegs)) {
-          reportProg('正在同步角色局部正则…');
-          let reChanged = 0;
-          const mergeRegs = (regs) => {
-            const list = Array.isArray(regs) ? regs.slice() : [];
-            for (const want of rel.regexes) {
-              const idx = list.findIndex((r) => r && (r.id === want.id || (r.script_name || r.scriptName) === want.scriptName));
-              if (idx >= 0) {
-                const g = list[idx];
-                const gFind = normLf(g.find_regex ?? g.findRegex ?? '');
-                const gRep = normLf(g.replace_string ?? g.replaceString ?? '');
-                if (gFind !== normLf(want.findRegex ?? '') || gRep !== normLf(want.replaceString ?? '')) {
-                  const keepEnabled = g.enabled !== undefined ? g.enabled : g.disabled !== undefined ? !g.disabled : undefined;
-                  list[idx] = { ...g, ...cardRegexToTavern(want, g.id || want.id, keepEnabled) };
-                  reChanged += 1;
-                }
-              } else {
-                list.push(cardRegexToTavern(want));
-                reChanged += 1;
-              }
-            }
-            return list;
-          };
-          if (updRegex) {
-            let synced = false;
-            for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }]) {
-              try {
-                await withTimeout(Promise.resolve(updRegex(mergeRegs, opt)), 6000, '同步局部正则');
-                const after = readCharRegs();
-                if (!after || verifyRegsSynced(after)) {
-                  synced = true;
-                  break;
-                }
-              } catch (_) {}
-            }
-            if (!synced && repRegex) {
-              const curRegs = readCharRegs() || local.regexes || [];
-              for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }]) {
-                try {
-                  await withTimeout(Promise.resolve(repRegex(mergeRegs(curRegs), opt)), 6000, '替换局部正则');
-                  if (verifyRegsSynced(readCharRegs())) break;
-                } catch (_) {}
-              }
-            }
-          } else if (repRegex) {
-            const curRegs = readCharRegs() || local.regexes || [];
-            for (const opt of [{ type: 'character', name: 'current' }, { type: 'character' }]) {
-              try {
-                await withTimeout(Promise.resolve(repRegex(mergeRegs(curRegs), opt)), 6000, '替换局部正则');
-                if (verifyRegsSynced(readCharRegs())) break;
-              } catch (_) {}
-            }
-          }
-          if (reChanged) summary.push(`同步局部正则 ${reChanged} 条`);
-        }
-      }
-
-      // 4. 同步主世界书「龙族Prime」（无书自动整本安装，有书保留个人与工坊改动增量合并）
+      // 3. 同步主世界书「龙族Prime」（无书自动整本安装，有书保留个人与工坊改动增量合并）
       if (rel.book && rel.book.书版本 && (!local.hasBook || local.bookStamp !== rel.book.书版本 || opts.forceBookSync)) {
         const br = await wbController.apply(
           (p) => {
@@ -1628,7 +1634,7 @@ function createHotUpdater(deps) {
         summary.push(bookReportText(br));
       }
 
-      // 5. 预下载开局 9 段动态画卷视频至浏览器 IndexedDB（失败不阻断脚本与世界书更新）
+      // 4. 预下载开局 9 段动态画卷视频至浏览器 IndexedDB（失败不阻断脚本与世界书更新）
       const om = rel.openingMedia;
       if (opts.skipMedia !== true && om && om.ready && om.repo && Array.isArray(om.videos) && om.videos.length) {
         try {
@@ -1651,11 +1657,82 @@ function createHotUpdater(deps) {
         }
       }
 
-      // 6. 先写回角色卡版本印记（防止下一步替换脚本树触发酒馆重载当前脚本 iframe 时漏写版本戳）
+      // 5. 先写回角色卡版本印记（防止后续写局部正则或脚本树触发酒馆重载脚本 iframe 时漏写版本戳）
       reportProg('正在写入角色卡版本印记…');
       await stampCardVersion(rel.version);
 
-      // 7. 最后同步角色脚本树（写完若宿主当场销毁旧脚本 iframe，新实例启动时可通过 pendingFinish 无缝接管收尾）
+      // 6. 同步角色局部正则（标准 { type: 'character' } 精确比对；已一致时零写盘跳过，有差异时预挂 pendingFinish 防重载卡死）
+      const updRegex = api('updateTavernRegexesWith');
+      const repRegex = api('replaceTavernRegexes');
+      if ((updRegex || repRegex) && Array.isArray(rel.regexes) && rel.regexes.length) {
+        const verifyRegsSynced = (regs) => {
+          if (!Array.isArray(regs)) return false;
+          for (const want of rel.regexes) {
+            const got = regs.find((r) => r && (r.id === want.id || (r.script_name || r.scriptName) === want.scriptName));
+            const gotFind = got ? normLf(got.find_regex ?? got.findRegex ?? '') : null;
+            const gotRep = got ? normLf(got.replace_string ?? got.replaceString ?? '') : null;
+            if (!got || gotFind !== normLf(want.findRegex ?? '') || gotRep !== normLf(want.replaceString ?? '')) return false;
+          }
+          return true;
+        };
+        const initialRegs = readCharacterRegexes();
+        const regsToCheck = Array.isArray(initialRegs) && initialRegs.length ? initialRegs : local.regexes;
+        if (!Array.isArray(regsToCheck) || !verifyRegsSynced(regsToCheck)) {
+          reportProg('正在同步角色局部正则…');
+          shared.pendingFinish = {
+            version: rel.version,
+            notice: [...summary, '同步角色局部正则'].filter(Boolean).join('；') || `已同步至最新版本 ${rel.version}`,
+            ts: Date.now(),
+          };
+          let reChanged = 0;
+          const mergeRegs = (regs) => {
+            const list = Array.isArray(regs) ? regs.slice() : [];
+            for (const want of rel.regexes) {
+              const idx = list.findIndex((r) => r && (r.id === want.id || (r.script_name || r.scriptName) === want.scriptName));
+              if (idx >= 0) {
+                const g = list[idx];
+                const gFind = normLf(g.find_regex ?? g.findRegex ?? '');
+                const gRep = normLf(g.replace_string ?? g.replaceString ?? '');
+                if (gFind !== normLf(want.findRegex ?? '') || gRep !== normLf(want.replaceString ?? '')) {
+                  const keepEnabled = g.enabled !== undefined ? g.enabled : g.disabled !== undefined ? !g.disabled : undefined;
+                  list[idx] = { ...g, ...cardRegexToTavern(want, g.id || want.id, keepEnabled) };
+                  reChanged += 1;
+                }
+              } else {
+                list.push(cardRegexToTavern(want));
+                reChanged += 1;
+              }
+            }
+            return list;
+          };
+          let synced = false;
+          if (updRegex) {
+            for (const opt of [{ type: 'character' }, { scope: 'character' }]) {
+              try {
+                await withTimeout(Promise.resolve(updRegex(mergeRegs, opt)), 4000, '同步局部正则');
+                const after = readCharacterRegexes();
+                if (!after.length || verifyRegsSynced(after)) {
+                  synced = true;
+                  break;
+                }
+              } catch (_) {}
+            }
+          }
+          if (!synced && repRegex) {
+            const curRegs = readCharacterRegexes();
+            const baseRegs = curRegs.length ? curRegs : local.regexes || [];
+            for (const opt of [{ type: 'character' }, { scope: 'character' }]) {
+              try {
+                await withTimeout(Promise.resolve(repRegex(mergeRegs(baseRegs), opt)), 4000, '替换局部正则');
+                if (verifyRegsSynced(readCharacterRegexes())) break;
+              } catch (_) {}
+            }
+          }
+          if (reChanged) summary.push(`同步局部正则 ${reChanged} 条`);
+        }
+      }
+
+      // 7. 最后同步角色脚本树（写完若宿主当场销毁旧脚本 iframe，新实例启动时通过 pendingFinish 无缝接管收尾）
       const getScripts = api('getScriptTrees');
       const updScripts = api('updateScriptTreesWith');
       const repScripts = api('replaceScriptTrees');
@@ -1747,9 +1824,16 @@ function createHotUpdater(deps) {
       shared.pendingFinish = null;
       throw err;
     } finally {
+      try {
+        if (ownFrameWin && ownFrameWin !== W && typeof ownFrameWin.removeEventListener === 'function') {
+          ownFrameWin.removeEventListener('pagehide', onOwnerUnload);
+        }
+      } catch (_) {}
       shared.pendingFinish = null;
       shared.progressText = '';
       shared.busyAt = 0;
+      shared.busyWin = null;
+      shared.ownerUnloaded = false;
       W[HOT_BUSY] = false;
       emitChanged();
     }
@@ -1828,6 +1912,7 @@ function createHotUpdater(deps) {
   /** 状态栏「设置」页内嵌热更新区块（严格只使用 kit 组件与 lz-* 类名） */
   function renderBarSection(kit) {
     if (!kit || typeof kit.section !== 'function') return null;
+    recoverIfStaleBusy();
     const { h, section, between, row, btn, stamp, small, copy, slip, fold } = kit;
     const shared = W[HOT_CACHE_KEY];
     const res = shared && shared.res;
@@ -2042,9 +2127,19 @@ function createHotUpdater(deps) {
     };
 
     let closed = false;
+    const watchdogTimer =
+      typeof W.setInterval === 'function'
+        ? W.setInterval(() => {
+            if (closed) return;
+            if (W[HOT_BUSY] || (W[HOT_CACHE_KEY] && W[HOT_CACHE_KEY].pendingFinish)) {
+              recoverIfStaleBusy();
+            }
+          }, 1200)
+        : 0;
     function closeModal() {
       if (closed) return;
       closed = true;
+      if (watchdogTimer && typeof W.clearInterval === 'function') W.clearInterval(watchdogTimer);
       W.removeEventListener('lz-hot-update-changed', renderModalBody);
       W.removeEventListener('resize', syncModalViewport);
       W.removeEventListener('scroll', syncModalViewport, true);
@@ -2066,6 +2161,7 @@ function createHotUpdater(deps) {
     };
 
     function renderModalBody() {
+      if (recoverIfStaleBusy()) return;
       const shared = W[HOT_CACHE_KEY];
       const res = shared && shared.res;
       const busy = !!W[HOT_BUSY];
@@ -2309,27 +2405,8 @@ function createHotUpdater(deps) {
     buildStubFromRelease,
     flattenScriptTrees,
   };
-  // 若上一轮热更新在写完脚本树触发宿主重载 iframe 时未能执行收尾，新实例启动时立即自动接管收口并刷新弹窗状态
-  {
-    const shared = W[HOT_CACHE_KEY];
-    if (shared && shared.pendingFinish) {
-      const pf = shared.pendingFinish;
-      shared.pendingFinish = null;
-      shared.progressText = '';
-      shared.busyAt = 0;
-      W[HOT_BUSY] = false;
-      shared.res = null;
-      shared.at = 0;
-      shared.lastNotice = `${pf.notice || `已同步至 v${pf.version}`}（脚本已热重载生效）`;
-      emitChanged();
-      W.setTimeout(() => { check(true).catch(() => {}); }, 60);
-    } else if (W[HOT_BUSY] && shared && Date.now() - Number(shared.busyAt || 0) > 20000) {
-      shared.progressText = '';
-      shared.busyAt = 0;
-      W[HOT_BUSY] = false;
-      emitChanged();
-    }
-  }
+  // 若上一轮热更新在写局部正则或脚本树触发宿主重载 iframe 时未能执行收尾，新实例启动时立即自动接管收口并刷新弹窗状态
+  recoverIfStaleBusy();
 
   W[HOT_KEY] = inst;
   return inst;
@@ -2599,9 +2676,44 @@ const OPEN_VIDEOS = {};
       );
 
       let touched = false;
+      const VOL_RANK = { '0': 0, '1': 1, '2': 2, '3': 3, '4A': 4, '4B': 4, '5A': 5 };
+      const pickPersonaVol = (vols) => {
+        const set = new Set(vols);
+        if (set.has(targetVol)) return targetVol;
+        const isReboot = branchName === '重启线' || targetVol === '4B';
+        const pick4 = () => (isReboot ? (set.has('4B') ? '4B' : set.has('4A') ? '4A' : null) : (set.has('4A') ? '4A' : set.has('4B') ? '4B' : null));
+        if (targetVol === '0') {
+          for (const c of ['1', '2', '3']) if (set.has(c)) return c;
+          return pick4() || (set.has('5A') ? '5A' : null);
+        }
+        const cr = VOL_RANK[targetVol] ?? 1;
+        for (let r = cr - 1; r >= 1; r -= 1) {
+          const hit = r === 4 ? pick4() : set.has(String(r)) ? String(r) : null;
+          if (hit) return hit;
+        }
+        for (let r = cr + 1; r <= 3; r += 1) if (set.has(String(r))) return String(r);
+        if (set.has('0')) return '0';
+        for (let r = cr; r <= 5; r += 1) {
+          const hit = r === 4 ? pick4() : r === 5 ? (set.has('5A') ? '5A' : null) : set.has(String(r)) ? String(r) : null;
+          if (hit) return hit;
+        }
+        return vols[0] || null;
+      };
       for (const bName of bookNames) {
         const entries = await getBook(bName);
         if (!Array.isArray(entries) || !entries.length) continue;
+        const personaVolsByChar = new Map();
+        for (const ent of entries) {
+          const nm = String(ent.name || ent.comment || '');
+          const pm = nm.match(/^(.+)·卷(0|1|2|3|4A|5A|4B)$/u);
+          if (!pm) continue;
+          if (!personaVolsByChar.has(pm[1])) personaVolsByChar.set(pm[1], []);
+          personaVolsByChar.get(pm[1]).push(pm[2]);
+        }
+        const chosenPersonaVol = new Map();
+        for (const [cid, vList] of personaVolsByChar.entries()) {
+          chosenPersonaVol.set(cid, pickPersonaVol(vList));
+        }
         let dirty = false;
         for (const ent of entries) {
           const nm = String(ent.name || ent.comment || '');
@@ -2624,7 +2736,7 @@ const OPEN_VIDEOS = {};
             if (ent.enabled !== want) { ent.enabled = want; dirty = true; }
             continue;
           }
-          // 2. 分支世界观绿灯池与分卷人设
+          // 2. 分支世界观绿灯池与分卷就近人设
           if (nm.startsWith('世界观·旧版线·')) {
             const want = branchName === '旧版线' || targetVol === '4A' || targetVol === '5A';
             if (ent.enabled !== want) { ent.enabled = want; dirty = true; }
@@ -2637,9 +2749,9 @@ const OPEN_VIDEOS = {};
           } else if (nm.startsWith('世界观·现代·')) {
             const want = targetVol !== '0';
             if (ent.enabled !== want) { ent.enabled = want; dirty = true; }
-          } else if (/·卷(0|1|2|3|4A|5A|4B)$/u.test(nm)) {
-            const pm = nm.match(/·卷(0|1|2|3|4A|5A|4B)$/u);
-            const want = pm[1] === targetVol;
+          } else if (/^.+·卷(0|1|2|3|4A|5A|4B)$/u.test(nm)) {
+            const pm = nm.match(/^(.+)·卷(0|1|2|3|4A|5A|4B)$/u);
+            const want = chosenPersonaVol.get(pm[1]) === pm[2];
             if (ent.enabled !== want) { ent.enabled = want; dirty = true; }
           } else {
             // 3. 叙事核心与金手指条目开关
